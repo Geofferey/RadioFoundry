@@ -136,6 +136,8 @@ typedef struct {
 	char call[AX25_CALL_LEN + 4];	// with SSID
 	uint32_t heard_ms;
 	bool direct;		// heard without a digipeater
+	bool via_gate;		// only ever arrived inside a third-party packet, so shown but never counted as heard on
+				// RF. Cleared once the station is heard directly
 	bool has_pos;
 	int32_t lat, lon;
 	uint32_t pos_ms;	// when the position was heard (heard_ms moves on with every packet; the position only with one)
