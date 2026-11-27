@@ -174,6 +174,26 @@ our own call is ignored.
   so an Internet station cannot satisfy the iGate's "heard locally" rules or be digipeated for (section 9.1). The
   mark is cleared for good the first time that station is heard on RF directly.
 
+### 4.6 Send via PTT
+
+**Send via PTT** (`aprs_cfg_t.ptt_send`, the APRS page's row above "Mute APRS audio") makes the key send a position
+packet on the APRS frequency instead of opening the microphone. Off by default; on any other channel PTT transmits
+voice as usual.
+
+`aprs_ptt_send_here()` decides the channel qualifies: FM, on the APRS frequency, not parked, not the air band and not
+broadcast.
+
+The values are Off, On, and a gap of 5, 15, 30, 60, 120 or 300 seconds (`ptt_gaps` in `ui_aprs.c`, the menu's list as
+for the beacon interval). On sends on every press. A gap is the least time between two packets PTT sent, measured
+from the last one that went out, so holding the key down or pressing again inside the gap sends nothing. Automatic
+and after-PTT beacons keep their own timing (`aprs_beacon_t`) and neither holds the other up.
+
+A press that cannot send, because the gap has not passed or the RF side is blocked, is refused as `TXDENY_REFUSED`:
+the deny tone and the LED, nothing transmitted.
+
+The settings store keeps the switch as `SETTINGS_APRS2_PTT_SEND` and the gap in `settings_t.aprs_ptt_gap`, in
+`APRS_PTT_GAP_UNIT_S` (5 s) units. The core holds the gap in seconds (`aprs_cfg_t.ptt_send_gap_s`).
+
 ## 5. The radio side
 
 ### 5.1 hal_afsk
