@@ -300,6 +300,13 @@ spec = "docs/spec/aprs.md"
 switch = "APRS_AFSK"
 spec = "docs/spec/aprs.md"
 
+# PTT on the APRS frequency sends a packet instead of keying voice, no oftener than its gap
+[feature.aprs_ptt_send]
+requires = "APRS_AFSK"
+spec = "docs/spec/aprs.md"
+planned_tests = ["tests/hil/test_aprs.py::test_aprs_ptt_send"]
+manual = "On the APRS frequency a press sends one packet and no voice; a press inside the gap is refused with the tone and the LED; off the APRS frequency PTT keys voice"
+
 [feature.aprs_dmr]
 switch = "APRS_DMR"
 spec = "docs/spec/aprs.md"
