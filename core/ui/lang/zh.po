@@ -1050,6 +1050,11 @@ msgid "{Distance|Dist|}"
 msgstr "{距离|距离|}"
 
 #: core/ui/ui_aprs.c
+msgctxt "APRS_LABEL_POSITION"
+msgid "{Position|Pos}"
+msgstr "{位置|位置}"
+
+#: core/ui/ui_aprs.c
 msgctxt "APRS_VALUE_DIRECT"
 msgid "Direct"
 msgstr "直接"

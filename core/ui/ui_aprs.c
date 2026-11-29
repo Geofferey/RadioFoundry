@@ -405,7 +405,8 @@ const ui_scr_def_t ui_aprs_heard_screen = {
 };
 
 #if CONFIG_APRS_RX
-enum { ST_MESSAGE, ST_RANGE, ST_HEARD, ST_PATH, ST_POS_AGE, ST_SPEED, ST_COURSE, ST_SYMBOL, ST_TEXT, ST_PACKETS, ST_COUNT };
+enum { ST_MESSAGE, ST_RANGE, ST_HEARD, ST_PATH, ST_POS_AGE, ST_SPEED, ST_COURSE, ST_SYMBOL, ST_TEXT, ST_POSITION,
+       ST_PACKETS, ST_COUNT };
 
 // Resolve the rows to show from one station copy in one pass. Each row draw looks the station up again, so no copy
 // of the engine's station table lives in the UI between draws.
@@ -415,6 +416,7 @@ static uint8_t station_rows(const aprs_station_t *s, uint8_t shown[ST_COUNT], ui
 	uint8_t n = 0;
 	for (uint8_t row = 0; row < ST_COUNT; row++) {
 		if ((row == ST_RANGE && !range) ||
+		    (row == ST_POSITION && !s->has_pos) ||
 		    (row == ST_POS_AGE && (!s->has_pos || s->pos_ms == s->heard_ms)) ||
 		    (row == ST_SPEED && (!s->has_pos || s->speed_kn == 0xFFFFu)) ||
 		    (row == ST_COURSE && (!s->has_pos || s->course == 0xFFFFu)) ||
@@ -463,6 +465,12 @@ static void station_item(uint16_t i, ui_item_t *it)
 		label = TR(APRS_LABEL_DISTANCE, TEXT_ALT_OPEN "Distance" TEXT_ALT_NEXT "Dist"
 			TEXT_ALT_NEXT "" TEXT_ALT_CLOSE);
 		sb_range(&b, m, deg);
+		break;
+	case ST_POSITION:
+		label = TR(APRS_LABEL_POSITION, TEXT_ALT_OPEN "Position" TEXT_ALT_NEXT "Pos" TEXT_ALT_CLOSE);
+		sb_coord(&b, s.lat, 'N', 'S');
+		sb_chr(&b, ' ');
+		sb_coord(&b, s.lon, 'E', 'W');
 		break;
 	case ST_HEARD:
 		label = TR(APRS_TITLE_HEARD, "Heard");

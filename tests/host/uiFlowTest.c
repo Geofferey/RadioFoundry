@@ -1959,34 +1959,37 @@ static void heard_checks(void)
 }
 
 // Detail rows remain reachable on the smallest panel; only Message opens another screen.
+// focus= compares the whole label, markers and all, so a row whose label has text alternates (Position) is stepped
+// over rather than named; expect:count pins that it is there.
 static void station_checks(void)
 {
 	static const struct { const char *name, *script; } cases[] = {
-		{ "position", "wait:600000 ok 6 8 up up up up ok ok expect:screen=aprs-station expect:count=10 "
+		{ "position", "wait:600000 ok 6 8 up up up up ok ok expect:screen=aprs-station expect:count=11 "
 		  "down expect:shows=14.5_km_NE down expect:shows=1m down expect:shows=Direct "
 		  "down expect:shows=10m down expect:shows=19_km/h down expect:shows=40 "
-		  "down expect:shows=/> down expect:shows=On_the_road down expect:focus=Packets expect:shows=3 "
+		  "down expect:shows=/> down expect:shows=On_the_road down "
+		  "down expect:focus=Packets expect:shows=3 "
 		  "ok expect:screen=aprs-station" },
-		{ "no local position", "aprs:nopos ok 6 8 up up up up ok ok expect:count=8 down expect:shows=Heard" },
-		{ "no speed", "aprs:nospeed ok 6 8 up up up up ok ok expect:count=7 down down down down expect:shows=/>" },
+		{ "no local position", "aprs:nopos ok 6 8 up up up up ok ok expect:count=9 down expect:shows=Heard" },
+		{ "no speed", "aprs:nospeed ok 6 8 up up up up ok ok expect:count=8 down down down down expect:shows=/>" },
 		{ "no station position", "ok 6 8 up up up up ok down ok expect:count=5 down down "
 		  "expect:shows=Via_digipeater down expect:shows=At_home down expect:shows=Packets" },
-		{ "speed unknown", "aprs:speedunknown ok 6 8 up up up up ok ok expect:count=8 "
+		{ "speed unknown", "aprs:speedunknown ok 6 8 up up up up ok ok expect:count=9 "
 		  "down down down down expect:focus=Course expect:shows=40 expect:hides=Speed" },
-		{ "course unknown", "aprs:courseunknown ok 6 8 up up up up ok ok expect:count=8 "
+		{ "course unknown", "aprs:courseunknown ok 6 8 up up up up ok ok expect:count=9 "
 		  "down down down down expect:focus=Speed expect:shows=19_km/h down expect:focus=Symbol" },
-		{ "known zero motion", "aprs:zero ok 6 8 up up up up ok ok expect:count=9 "
+		{ "known zero motion", "aprs:zero ok 6 8 up up up up ok ok expect:count=10 "
 		  "down down down down expect:focus=Speed expect:shows=0_km/h down expect:focus=Course expect:shows=0" },
-		{ "equal ages", "wait:600000 aprs:sameage ok 6 8 up up up up ok ok expect:count=9 "
+		{ "equal ages", "wait:600000 aprs:sameage ok 6 8 up up up up ok ok expect:count=10 "
 		  "down down expect:focus=Heard expect:shows=1m down expect:focus=Direct down expect:focus=Speed" },
 		{ "position lost while open", "wait:600000 ok 6 8 up up up up ok ok aprs:stationnopos down "
 		  "expect:count=6 expect:shows=Q4WABC-15 expect:focus=Heard expect:hides=km "
 		  "down expect:focus=Direct down expect:focus=Symbol" },
-		{ "empty text and symbol", "aprs:emptytext ok 6 8 up up up up ok ok expect:count=7 "
-		  "up expect:focus=Packets up expect:focus=Course" },
-		{ "retained text", "aprs:longtext ok 6 8 up up up up ok ok up up "
+		{ "empty text and symbol", "aprs:emptytext ok 6 8 up up up up ok ok expect:count=8 "
+		  "up expect:focus=Packets up up expect:focus=Course" },
+		{ "retained text", "aprs:longtext ok 6 8 up up up up ok ok up up up "
 		  "expect:focus=12345678901234567890123" },
-		{ "reordered detail", "ok 6 8 up up up up ok ok aprs:reorder down expect:count=9 "
+		{ "reordered detail", "ok 6 8 up up up up ok ok aprs:reorder down expect:count=10 "
 		  "expect:shows=Q4WABC-15 expect:shows=14.5_km_NE up ok expect:screen=compose expect:shows=Q4WABC-15" },
 		{ "evicted", "ok 6 8 up up up up ok ok aprs:evict down expect:count=2 expect:shows=No_longer_in_list "
 		  "up ok expect:screen=compose expect:shows=Q4WABC-15" },

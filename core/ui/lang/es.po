@@ -1048,6 +1048,11 @@ msgid "{Distance|Dist|}"
 msgstr "{Distancia|Dist|}"
 
 #: core/ui/ui_aprs.c
+msgctxt "APRS_LABEL_POSITION"
+msgid "{Position|Pos}"
+msgstr "{Posición|Pos}"
+
+#: core/ui/ui_aprs.c
 msgctxt "APRS_VALUE_DIRECT"
 msgid "Direct"
 msgstr "Directo"
