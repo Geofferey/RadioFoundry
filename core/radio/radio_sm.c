@@ -795,22 +795,31 @@ static void outputs(radio_sm_t *sm)
 #endif
 	bool spk = open && !bcast;
 	bool muted = false;
+	// Cut between polls (radio_sm_sql_fast): the speaker goes quiet, the receive path stays up. With speaker_mute
+	// that is the board's gentlest cut, which on some boards is the amplifier alone: no gate and no source switch to
+	// click, 20 ms before the squelch itself closes
+	bool quiet = spk && sm->sql_mute;
 #if CONFIG_APRS_RX
 	// APRS > Mute APRS audio: on the APRS frequency the speaker stays silent, the LED and the decoder go on. Monitor
 	// (the squelch held open) still plays it, to listen on purpose. A board with speaker_mute keeps the receive audio
-	// path open for its decoder; otherwise the path closes. The board's mute follows the frequency, not the squelch, so
-	// the amplifier never opens for a moment when the squelch closes, before audio(false)
+	// path open for its decoder; otherwise the path closes
 	bool on_aprs = !sm->view.monitor && fm && sm->view.ch.rx_hz == aprs_mute_hz();
 	muted = spk && on_aprs;
-	if (board.radio->speaker_mute != NULL) {
-		if (sm->speaker_mute_out != (int8_t)on_aprs) {
-			sm->speaker_mute_out = (int8_t)on_aprs;
-			board.radio->speaker_mute(on_aprs);
-		}
-	} else if (muted) {
-		spk = false;
-	}
+	quiet = quiet || on_aprs;
 #endif
+	// The board's mute follows the speaker, so it never opens for a moment as the squelch closes: unmuting into a
+	// close would sound the burst the mute between polls took out, and switch the board's mute twice more
+	if (!spk) {
+		quiet = true;
+	}
+	if (board.radio->speaker_mute != NULL) {
+		if (sm->speaker_mute_out != (int8_t)quiet) {
+			sm->speaker_mute_out = (int8_t)quiet;
+			board.radio->speaker_mute(quiet);
+		}
+	} else if (quiet) {
+		spk = false;	// no gentle cut on this board: the audio path closes
+	}
 	(void)muted;	// read only by APRS receive and dual watch
 	if (sm->audio_out != (int8_t)spk) {
 		sm->audio_out = (int8_t)spk;
@@ -8531,9 +8540,7 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
 	}
 #endif
 	sm->audio_out = -1;
-#if CONFIG_APRS_RX
 	sm->speaker_mute_out = -1;
-#endif
 	sm->rx_open_out = -1;
 	sm->sql_floor = INT16_MAX;	// not known yet: no voice peak hold before an idle poll measured it
 	sm->green_out = -1;
@@ -10126,6 +10133,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 
 	// Open on carrier (noise below the level's threshold) and the RX tone, both; the monitor overrides (outputs())
 	follow_tone(sm, st.tone_ok);
+	sm->sql_mute = false;	// a mute between polls lasts until here: outputs() below opens again if it holds
 	uint8_t sq = sm->view.squelch;
 	uint8_t open_below = radio_sm_squelch_open_below(sq);
 	bool listening = bcast_listening(sm);
@@ -10172,6 +10180,59 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	satellite_apply_pending(sm, now_ms);
 #endif
 	outputs(sm);
+}
+
+// A carrier that goes takes the noise far over the close line in one reading, so between polls that reading cuts the
+// speaker (radio-features.md 3.5). The poll owns everything else: the state, close_count, the holds, the idle tone and
+// the LEDs, and it clears sql_mute, so a reading taken here during a voice peak costs audio until then and no more.
+// Narrow on purpose: a plain FM reception with a squelch level, nothing else claiming the receiver
+void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
+{
+	(void)now_ms;
+	if (sm->view.state != RS_RX || sm->sql_mute || sm->view.monitor || sm->view.squelch == 0 ||
+	    sm->view.ch.mode != RADIO_MODE_FM || sm->view.am || sm->view.bcast || sm->hotspot ||
+	    parked(&sm->view.ch) || BENCH_HELD(sm)) {
+		return;
+	}
+#if CONFIG_AIR_RAW
+	if (sm->air_bench) {
+		return;		// the bench has the modem
+	}
+#endif
+#if CONFIG_APRS_AFSK
+	if (sm->aprs_phase != APRS_RF_OFF) {
+		return;		// an APRS job owns the receiver
+	}
+#endif
+#if CONFIG_APRS_RX
+	if (aprs_rx_listening()) {
+		return;		// the APRS hold has its own timing (RADIO_SQL_CLOSE_POLLS_APRS)
+	}
+#endif
+	radio_status_t st;
+	board.radio->status(&st);
+	bool held = sm->sql_rssi != INT16_MAX;	// the strength the squelch held at, for the two readings that need it
+	// The RX tone gone with the carrier still there: the other station's turn-off, ahead of its own carrier drop
+	bool tone_off = held && !st.tone_ok && sm->view.tone_ok && tone_needed(sm) &&
+			st.rssi_dbm + RADIO_SQL_FAST_TONE_RSSI_DB >= sm->sql_rssi &&
+			(int32_t)sm->sql_rssi >= (int32_t)sm->sql_floor + RADIO_SQL_PEAK_FLOOR_DB;
+	bool rssi_gone = held && st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_RSSI_DB;
+	bool noisy = st.noise >= radio_sm_squelch_open_below(sm->view.squelch) + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB;
+	if (!tone_off && !rssi_gone && !noisy) {
+		return;
+	}
+	// The carrier's own readings are counted first, so sql_fast_tone counts only the cuts that beat the carrier
+	// drop: a tone decoder that unlocks after it lands in one of the other two (debuglink.md 3.1)
+	if (rssi_gone) {
+		sm->view.sql_fast_rssi++;
+	} else if (noisy) {
+		sm->view.sql_fast_noise++;
+	} else {
+		sm->view.sql_fast_tone++;
+	}
+	sm->sql_mute = true;
+	outputs(sm);
+	changed(sm);
 }
 
 #if CONFIG_SFR

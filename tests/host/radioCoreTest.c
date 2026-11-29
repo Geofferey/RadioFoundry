@@ -1305,6 +1305,104 @@ static void peak_open(uint8_t thr, int16_t rssi)
 // squelch holds through it, and still closes at once when the carrier goes (also when the strength reading lags the
 // noise by a poll), after two polls when the strength falls, after RADIO_SQL_PEAK_POLLS when the noise stays up, and
 // as before on a carrier near the floor or a 25 kHz channel
+// radio_sm_sql_fast: a reading past the fast close line between polls cuts the speaker, and the poll that follows
+// owns the rest (radio-features.md 3.5)
+static void test_squelch_fast_mute(void)
+{
+	setup_codeplug();
+	start();
+	uint8_t thr = radio_sm_squelch_open_below(RADIO_SQUELCH_DEFAULT);
+	uint8_t gone = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
+
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	// The carrier goes between polls: the speaker is cut there, the state waits for the poll
+	rx_signal(gone, true);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	radio_sm_sql_fast(&sm, now);		// again while muted: nothing more to do
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_IDLE && !hw.audio && sm.view.sql_close == 1);
+
+	// A reading the poll then holds (a voice peak): the poll gives the speaker back
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	rx_signal(gone, true);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio);
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+
+	// The strength collapses with the noise reading still under the line (a chip that averages its noise): cut
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio && sm.sql_rssi == -80);
+	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_RSSI_DB);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	hw.st.rssi_dbm = -80;			// it was a dip: the poll gives the speaker back
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	// A strength a dB short of it stays open
+	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_RSSI_DB + 1);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio);
+	hw.st.rssi_dbm = -80;
+	poll_for(RADIO_POLL_MS);
+
+	// Squelch level 0 is always open: nothing is cut between polls
+	req(RREQ_SQUELCH, -9);
+	CHECK(sm.view.squelch == 0);
+	rx_signal(gone, true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio);
+	req(RREQ_CLEAR_TEMP, 0);
+}
+
+// The RX tone going while the carrier is still there is the other station's turn-off: the speaker is cut before the
+// carrier drops, and the poll's tone debounce is untouched, so the audio comes back if the tone does
+static void test_squelch_fast_tone_off(void)
+{
+	setup_codeplug();
+	start();
+	uint8_t thr = radio_sm_squelch_open_below(RADIO_SQUELCH_DEFAULT);
+
+	req(RREQ_ZONE, 2);
+	req(RREQ_CH_STEP, 1);
+	CHECK(sm.view.ch.rx_tone.type == TONE_DCS && sm.view.ch.bw == RADIO_BW_12K5);
+	rx_signal(120, false);			// an empty channel: the floor is learned from these polls
+	poll_for(500);
+	CHECK(sm.sql_floor == -125);
+	// The tone counts as heard after RADIO_TONE_ON_POLLS polls, so this channel takes more than one to open
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
+	CHECK(sm.view.state == RS_RX && hw.audio && sm.sql_rssi == -80);
+
+	hw.st.tone_ok = false;			// the tone goes, the carrier stays where it was
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio && sm.view.state == RS_RX && sm.view.tone_ok);
+	poll_for(RADIO_POLL_MS);		// the debounce still has the tone: the speaker comes back
+	CHECK(sm.view.state == RS_RX && hw.audio && sm.view.tone_ok);
+	// The tone gone for the whole debounce closes the squelch, as it did
+	poll_for(RADIO_POLL_MS * RADIO_TONE_OFF_POLLS);
+	CHECK(!sm.view.tone_ok && sm.view.state == RS_IDLE && !hw.audio);
+
+	// A fade takes the strength down with the tone: left to the debounce, nothing cut between polls
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	hw.st.tone_ok = false;
+	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_TONE_RSSI_DB - 1);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio);
+}
+
 static void test_squelch_voice_peak(void)
 {
 	setup_codeplug();
@@ -11994,6 +12092,8 @@ int main(void)
 	test_channel_step();
 	test_vfo_step_auto();
 	test_squelch();
+	test_squelch_fast_mute();
+	test_squelch_fast_tone_off();
 	test_squelch_voice_peak();
 	test_parked_kind();
 	test_tx();

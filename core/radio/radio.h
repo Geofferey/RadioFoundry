@@ -485,6 +485,11 @@ typedef struct {
 	uint8_t noise;
 	uint8_t sql_close;	// polls over the close line the squelch's last close took (1 or 2 as a carrier goes, more
 				// after a voice peak hold); 0 none yet
+	// Speakers cut between polls, by the reading that did it (radio_sm_sql_fast, radio-features.md 3.5): the RX
+	// tone's turn-off, the strength collapsing, the noise line. The tone's is the one that beats the carrier drop
+	uint16_t sql_fast_tone;
+	uint16_t sql_fast_rssi;
+	uint16_t sql_fast_noise;
 	uint32_t tx_elapsed_ms;	// time in TX, while RS_TX
 	bool tx_auto;		// that TX is the radio's own, not the user's: a data list (ARS, an ACK), a roaming probe, an
 				// APRS beacon. It doesn't light the screen (radio_view_wakes)

@@ -321,6 +321,27 @@ Squelch level 0 (always open) and the APRS hold (`RADIO_SQL_CLOSE_POLLS_APRS`) k
 (BK4819 receiver) the tail at the speaker went from 55 ms to 15-35 ms in three calls (measured,
 `test_fm_rx_speaker`); what is left is the poll and the chip's noise reading lag.
 
+`radio_sm_sql_fast()` takes the poll out of that. The radio task calls it every `RADIO_SQL_FAST_MS` (5 ms) between
+polls and cuts the speaker there (`sql_mute`, read by `outputs()`) on any of three readings, each a comparison on the
+status it reads anyway:
+
+| Reading | What it is |
+|---|---|
+| noise `RADIO_SQL_FAST_CLOSE_DB` over the close line | the carrier went, as the poll's own fast close sees it |
+| strength `RADIO_SQL_FAST_RSSI_DB` under `sql_rssi` | the carrier went, from the chip's other register, past any averaging in its noise indicator. A voice peak never moves it |
+| the RX tone gone, strength within `RADIO_SQL_FAST_TONE_RSSI_DB` of `sql_rssi`, carrier `RADIO_SQL_PEAK_FLOOR_DB` over the floor | the other station's CTCSS or DCS turn-off, which comes before its carrier drops: the speaker is cut before there is any noise. A fade takes the strength down with the tone and is left to `RADIO_TONE_OFF_POLLS` |
+
+The view counts each cut by its reading (`sql_fast_tone`, `sql_fast_rssi`, `sql_fast_noise`; the debug link's
+`sql_fast.*`). The carrier's own readings are counted first, so `sql_fast_tone` counts only the cuts that came before
+the carrier drop: a tone decoder that unlocks after it lands in one of the other two, and the tail is heard.
+
+Nothing else happens there: the state, `close_count`, the holds, the idle tone and the LEDs are the
+poll's, and the poll clears `sql_mute` before it decides, so a reading taken during a voice peak costs the audio until
+the next poll and no more. It runs only for a plain FM reception with a squelch level: not with the monitor on, level
+0, AM, broadcast, a parked channel, the hotspot, the bench, or an APRS job or listen (`RADIO_SQL_CLOSE_POLLS_APRS`
+has its own timing). The status read is the board's, so it costs one more reading every 5 ms while the squelch is
+open.
+
 ### 3.6 Mic gain
 
 Settings > Talk & listen > Mic gain: a step 0-10, 2 dB a step, 5 = the board's own levels (`core/radio/mic_gain.c`).

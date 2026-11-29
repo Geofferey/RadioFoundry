@@ -52,6 +52,22 @@
 // far above the close line (open threshold + RADIO_SQL_HYST_DB) closes after one poll, which halves the squelch tail
 // (radio-features.md 3.5)
 #define RADIO_SQL_FAST_CLOSE_DB	12
+// That reading is also looked for between polls, every RADIO_SQL_FAST_MS (radio_sm_sql_fast): the speaker is cut
+// there, so the tail is this long rather than a whole poll. Only the audio moves; the squelch state, its counters and
+// the holds stay on the poll's cadence, and the poll lets the audio back if the squelch holds. It also sets how
+// narrow a window the reading may be seen in: the RX tone's turn-off is sampled between the tone going and the
+// carrier dropping, so a longer period walks past the short ones. It costs a status reading this often while the
+// squelch is open, and nothing while it is closed
+#define RADIO_SQL_FAST_MS	2
+// It cuts the speaker on three readings, each a comparison on the status it reads anyway. The noise line above is
+// one; a strength this far under what the squelch held at (sql_rssi) is the second, from the chip's other register
+// and past any averaging in its noise indicator, and a voice peak never moves it
+#define RADIO_SQL_FAST_RSSI_DB	20
+// The third: the RX tone gone while the strength is still within this of sql_rssi, on a carrier
+// RADIO_SQL_PEAK_FLOOR_DB over the floor. That is the other station ending its over (a CTCSS turn-off or reverse
+// burst), which comes before its carrier drops, so the speaker is cut before there is any noise to hear. A fade
+// takes the strength down with the tone and is left to the poll's debounce (RADIO_TONE_OFF_POLLS)
+#define RADIO_SQL_FAST_TONE_RSSI_DB	10
 // A voice peak: on a 12.5 kHz channel, speech above about 2 kHz (fricatives) raises the noise reading over the close
 // line for 100-300 ms, past the fast close line when the sender deviates wide, while the carrier stays as strong as it
 // was (#906). Noise over the line with the signal strength within RADIO_SQL_PEAK_RSSI_DB of the last poll the squelch
@@ -334,6 +350,7 @@ typedef struct {
 	uint32_t retune_due_ms;
 	uint32_t tx_start_ms;
 	uint8_t close_count;		// polls in a row above the close threshold
+	bool sql_mute;			// radio_sm_sql_fast cut the speaker between polls; the next poll decides again
 	uint8_t tone_count;		// polls in a row disagreeing with view.tone_ok (debounce)
 	int16_t rssi_published;
 	int16_t sql_rssi;		// the signal strength on the last poll the squelch held (close_need)
@@ -344,9 +361,7 @@ typedef struct {
 	uint8_t rssi_ring_pos;
 #endif
 	int8_t audio_out;		// last speaker / LED settings sent to the board, -1 = not yet
-#if CONFIG_APRS_RX
 	int8_t speaker_mute_out;	// last speaker_mute sent to the board, -1 = not yet
-#endif
 #if CONFIG_BCAST_FM
 	bool bcast_on;			// the broadcast receiver is powered (radio_bcast.h)
 	int8_t bcast_audio_out;		// last board.bcast audio / volume sent, -1 = not yet
@@ -645,6 +660,9 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms);
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms);
 // Every RADIO_POLL_MS: status, squelch, audio, LEDs, TX time-out
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms);
+// Between polls, every RADIO_SQL_FAST_MS: cuts the speaker on a reading RADIO_SQL_FAST_CLOSE_DB over the close line,
+// so an FM squelch tail is that long instead of a poll. Nothing else is decided here (radio-features.md 3.5)
+void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms);
 
 // Every RADIO_TICK_MS: the DMR call stack (poll, PTT keying, TX done, the DMR view). Nothing without CONFIG_DMR
 void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms);

@@ -115,6 +115,7 @@ static pa_keyup_t ku;			// the transmission's DMR key-up, set before the RF task
 static uint16_t last_rssi_raw, last_noise_raw;
 static bool pcm_on;		// a beep or DMR voice plays through the codec
 static bool rx_audio;		// the squelch is open (the radio's audio hook)
+static bool spk_muted;		// the core's speaker_mute: the amplifier off with the receive path up
 static bool asleep;		// the receiver is powered down between listen windows (rx_sleep)
 static bool aprs_listen;	// APRS takes the HR_C7000's FM audio (aprs_listen_route)
 static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modulator (afsk_tx_route)
@@ -738,12 +739,23 @@ static void aprs_listen_route(bool on)
 		amp(AMP_RADIO, false);	// the source changes under an open squelch: no click
 	}
 	speaker_source();
-	if (rx_audio) {
+	if (rx_audio && !spk_muted) {
 		amp(AMP_RADIO, true);
 	}
 	hrc_irq_restore(s);
 }
 #endif
+
+// The core's mute that leaves the receive path up (hal_radio_t.speaker_mute): the amplifier alone, so the FD6818's
+// audio still reaches the HR_C7000 for the APRS decoder, and neither the chip's audio gate nor the speaker source
+// moves. The quietest cut this board has, for the squelch tail the core cuts between polls (radio-features.md 3.5)
+static void speaker_mute(bool mute)
+{
+	spk_muted = mute;
+	if (rx_audio) {
+		amp(AMP_RADIO, !mute);
+	}
+}
 
 static void amp(uint8_t who, bool on)
 {
@@ -770,7 +782,7 @@ static void audio(bool on)
 		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
 	}
 	speaker_source();
-	if (on) {
+	if (on && !spk_muted) {
 		amp(AMP_RADIO, true);
 	}
 }
@@ -910,6 +922,7 @@ const hal_radio_t dm32_radio = {
 #endif
 	.status = status,
 	.audio = audio,
+	.speaker_mute = speaker_mute,
 	.volume = NULL,
 #if CONFIG_REF_TRIM
 	.ref_trim = ref_trim,

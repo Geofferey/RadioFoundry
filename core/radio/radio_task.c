@@ -264,11 +264,16 @@ static void radio_task(void *arg)
 #endif
 	TickType_t period = pdMS_TO_TICKS(RADIO_POLL_MS);
 	TickType_t tick_period = pdMS_TO_TICKS(RADIO_TICK_MS);
+	TickType_t fast_period = pdMS_TO_TICKS(RADIO_SQL_FAST_MS);
 	TickType_t next_poll = xTaskGetTickCount() + period;
 	TickType_t next_tick = xTaskGetTickCount() + tick_period;
+	TickType_t next_fast = xTaskGetTickCount() + fast_period;
 
 	for (;;) {
 		TickType_t due = (int32_t)(next_tick - next_poll) < 0 ? next_tick : next_poll;
+		if ((int32_t)(next_fast - due) < 0) {
+			due = next_fast;
+		}
 		int32_t left = (int32_t)(due - xTaskGetTickCount());
 		radio_req_t req;
 		bool woken = false;
@@ -325,6 +330,13 @@ static void radio_task(void *arg)
 		#if CONFIG_SATELLITE_TLE
 		satellite_run(hal_millis());
 		#endif
+		if ((int32_t)(now - next_fast) >= 0) {
+			radio_sm_sql_fast(&sm, hal_millis());	// the FM squelch tail, between polls
+			next_fast += fast_period;
+			if ((int32_t)(now - next_fast) >= 0) {	// fell behind: don't try to catch up
+				next_fast = now + fast_period;
+			}
+		}
 		if ((int32_t)(now - next_poll) >= 0) {
 			radio_sm_poll(&sm, hal_millis());
 #if CONFIG_HOTSPOT
