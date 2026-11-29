@@ -697,9 +697,24 @@ dim time with off 0 dims and stays on. The UI's setting (`UI_SET_BACKLIGHT_S`, S
 Dim/Off) carries both in one value: a time T > 0 dims after T and goes off after 4T, 0 is always on, and -T dims after
 T and never goes off (the "T/dim" choices).
 
-Idle time restarts on input and while `radio_view_wakes(view)` holds: something the user would want to see. With the
-backlight off, a key only wakes it, except the ones `ui_app_key_while_dark` lets through (PTT, Monitor, Emergency).
-Emergency sends only its long press, so it must act on the first event.
+Idle time restarts on input (`input_idle_ms()`) and while `radio_view_wakes(view)` holds: something the user would
+want to see. With the backlight off, a key only wakes it, except the ones `ui_app_key_while_dark` lets through (PTT,
+Monitor, Emergency). Emergency sends only its long press, so it must act on the first event.
+
+`UI_SET_BACKLIGHT_TXRX` (Settings > Display > Backlight TX/RX) filters the second half: `TXRX_BACKLIGHT_TXRX` takes
+every state in the table below, `TXRX_BACKLIGHT_RX` only `RS_RX`, `TXRX_BACKLIGHT_TX` every other one, and
+`TXRX_BACKLIGHT_NONE` none of them. A refused PTT (`RS_TX_DENIED`) counts as transmit. The UI's own wakes
+(`ui_app_take_wake`) are not filtered. The filter is in the UI task, not in `radio_view_wakes(view)`, so the view and
+the debug link report what the radio thinks is worth seeing whatever the setting says.
+
+The PTT key is no key activity for `input_idle_ms()` (`core/input/input_engine.c` masks out the key bits whose short
+action is `ACT_PTT`), so this setting decides a transmission on its own. Every other key restarts the idle time
+whatever it says, held as well as pressed. Auto power off and the key lock time from their own stamps, so PTT holds
+the radio on and the lock away.
+
+A key event lights the screen at once in the UI task, so the press is not spent waking it. An `ACT_PTT` event does
+that only where a transmission lights the screen, and stamps `radio_active_ms` as it does: the radio core takes the
+PTT edge on its own path, and `RS_TX` reaches the view after that pass has recomputed the backlight.
 
 | State | Wakes | Why |
 |---|---|---|

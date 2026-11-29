@@ -65,6 +65,11 @@ The backlight also comes on for what needs you:
 | Your own transmission, or a refused PTT | Timed beacons (APRS), roaming probes, hotspot traffic |
 | | Broadcast FM that keeps playing |
 
+**Settings > Display > Backlight TX/RX** takes the first column's radio activity out of that list: `Off` means
+neither your transmission nor a reception lights the screen, `TX` only your own transmission, `RX` only a reception.
+A busy channel on a long shift costs no backlight that way. PTT follows the setting, so with `Off` or `RX` you can
+talk in the dark; messages, call alerts, the emergency screen and every other key still light the screen.
+
 ## Battery saver
 
 **Settings > Power saving > Battery saver** puts the receiver to sleep on an idle FM channel. After 10 s without activity the

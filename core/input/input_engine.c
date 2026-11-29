@@ -49,19 +49,21 @@ void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now
 	e->raw_prev = raw;
 	uint32_t held = (e->held & ~stable) | (raw & stable);
 	e->ignore &= held;		// a start-up key counts again once it has been released
-	if (held != e->held || held != 0 || enc != 0) {
-		e->last_activity_ms = now_ms;
-	}
+	uint32_t prev = e->held;
 	e->held = held;
 	held &= ~e->ignore;
 	uint32_t long_ms = e->long_ms != 0 ? e->long_ms : INPUT_LONG_MS;
 	uint32_t repeat_ms = e->repeat_ms != 0 ? e->repeat_ms : INPUT_REPEAT_MS;
+	uint32_t ptt_bits = 0;
 
 	for (uint8_t i = 0; i < e->keymap_len; i++) {
 		const keymap_entry_t *m = &e->keymap[i];
 		input_key_t *k = &e->keys[i];
 		bool down = m->bit < 32 && (held & (1u << m->bit)) != 0;
 
+		if (m->short_action == ACT_PTT && m->bit < 32) {
+			ptt_bits |= 1u << m->bit;
+		}
 		if (down && !k->down) {
 			k->down = true;
 			k->long_done = false;
@@ -105,6 +107,13 @@ void input_engine_step(input_engine_t *e, uint32_t raw, int8_t enc, uint32_t now
 				send(emit, ctx, m->long_action, GESTURE_REPEAT, 0);
 			}
 		}
+	}
+
+	// PTT is no key activity: Settings > Display > Backlight TX/RX decides a transmission (core/ui/ui.c). Every
+	// other key counts held as well as pressed, so the backlight stays on under a finger
+	uint32_t keys = e->held & ~ptt_bits;
+	if (keys != (prev & ~ptt_bits) || keys != 0 || enc != 0) {
+		e->last_activity_ms = now_ms;
 	}
 
 	if (enc != 0) {

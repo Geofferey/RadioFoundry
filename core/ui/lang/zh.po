@@ -3955,6 +3955,11 @@ msgid "Backlight Dim/Off"
 msgstr "背光变暗/关闭"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_BACKLIGHT_TXRX"
+msgid "Backlight TX/RX"
+msgstr "TX/RX 背光"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_THEME"
 msgid "Theme"
 msgstr "主题"

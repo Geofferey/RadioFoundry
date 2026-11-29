@@ -16,7 +16,8 @@ void input_start(void);
 bool input_next(input_event_t *ev, uint32_t wait_ms);
 // An event is waiting (the UI leaves a redraw for after it)
 bool input_pending(void);
-// Milliseconds since the last key or encoder activity (backlight time-out)
+// Milliseconds since the last key or encoder activity, PTT apart (the backlight time-out; PTT is Settings >
+// Display > Backlight TX/RX)
 uint32_t input_idle_ms(void);
 // Raw state for the diagnostics page: physical key bits held now, encoder detents since start
 uint32_t input_raw_keys(void);
@@ -45,7 +46,8 @@ void input_set_keymap(const keymap_entry_t *map);
 
 // --- Injection (the debug link, core/debuglink): host-driven keys processed by the input task exactly like real ones.
 // Injected physical key bits are ORed into the scan mask, so they go through the same debounce and gesture engine
-// (PTT and MONITOR edges reach the radio core as usual) and count as key activity for input_idle_ms(). Every hold is
+// (PTT and MONITOR edges reach the radio core as usual) and count as key activity for input_idle_ms(), PTT apart
+// (input_inject_wake wakes the backlight without a key). Every hold is
 // capped at INPUT_INJECT_MAX_MS, so a host that goes away can't leave a key (PTT) held. Callable from any task.
 
 #define INPUT_INJECT_MAX_MS	10000u	// longest hold of any injected key, PTT included

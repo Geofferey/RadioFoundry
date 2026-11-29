@@ -68,6 +68,18 @@ static void set_backlight(uint8_t pct)
 	}
 }
 
+// Does this radio state light the screen? Settings > Display > Backlight TX/RX picks which of the two does
+static bool backlight_wakes(uint8_t state)
+{
+	bool rx = state == RS_RX;
+	switch (ui_app_backlight_txrx()) {
+	case TXRX_BACKLIGHT_NONE: return false;
+	case TXRX_BACKLIGHT_TX: return !rx;
+	case TXRX_BACKLIGHT_RX: return rx;
+	default: return true;
+	}
+}
+
 static uint8_t backlight_target(uint32_t now)
 {
 	uint32_t idle = input_idle_ms();
@@ -155,7 +167,16 @@ static void ui_task(void *arg)
 #if CONFIG_BACKLIGHT_TEST
 			was_off = was_off && ui_app_backlight_hold() < 0;	// a key wakes the light, but not in the tests
 #endif
-			set_backlight(ui_app_brightness());
+			// A key lights the screen, so the press isn't spent waking it; PTT only where a
+			// transmission does (Settings > Display > Backlight TX/RX). PTT is no key activity
+			// (input_engine.c), so it stamps radio_active_ms here: the radio core takes the PTT edge on
+			// its own path, and RS_TX reaches the view after this pass has recomputed the backlight
+			bool ptt = ev.action == ACT_PTT;
+			if (!ptt || backlight_wakes(RS_TX)) {
+				if (ptt)
+					radio_active_ms = now;
+				set_backlight(ui_app_brightness());
+			}
 			if (!was_off || ui_app_key_while_dark(&ev))
 				ui_app_key(&ev);
 			dirty = true;
@@ -166,7 +187,10 @@ static void ui_task(void *arg)
 			serial = s;
 			radio_get_view(&view);
 		}
-		if (radio_view_wakes(&view))
+		// Settings > Display > Backlight TX/RX: which of the two lights the screen. A refused PTT counts as
+		// transmit. Banners and the emergency screen come through ui_app_take_wake below, the keys through
+		// input_idle_ms, PTT apart
+		if (radio_view_wakes(&view) && backlight_wakes(view.state))
 			radio_active_ms = now;
 		if (ui_app_tick(&view, now))
 			dirty = true;

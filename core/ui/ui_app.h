@@ -26,6 +26,8 @@ void ui_app_draw(void);
 uint8_t ui_app_brightness(void);
 // CONFIG_BACKLIGHT_TEST: the percent the backlight tests hold the light at (the task writes no other), -1 when not held
 int16_t ui_app_backlight_hold(void);
+// Settings > Display > Backlight TX/RX: what lights the screen by itself, TXRX_BACKLIGHT_*
+uint8_t ui_app_backlight_txrx(void);
 // The hold ended since the last call (then cleared): the task writes its own level again
 bool ui_app_take_backlight_reapply(void);
 // A banner or the emergency screen came up since the last call (then cleared): the backlight comes on for it

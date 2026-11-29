@@ -6604,6 +6604,10 @@ static const tr_id_t n_backlight[] = { TRX(SET_VALUE_BACKLIGHT_5S_20S, "5s/20s")
 	TRN(SET_VALUE_BACKLIGHT_10S_DIM, "10s/dim"), TRN(SET_VALUE_BACKLIGHT_30S_DIM, "30s/dim"),
 	TRN(SET_VALUE_BACKLIGHT_1M_DIM, "1m/dim"), TRN(SET_VALUE_BACKLIGHT_2M_DIM, "2m/dim"), TRN(VALUE_NEVER, "Never")
 };
+// What lights the screen by itself: transmit and receive, neither, or only one of them
+static const int16_t v_bltxrx[] = { TXRX_BACKLIGHT_TXRX, TXRX_BACKLIGHT_NONE, TXRX_BACKLIGHT_TX, TXRX_BACKLIGHT_RX };
+static const tr_id_t n_bltxrx[] = { TRN(VALUE_ON, "On"), TRN(VALUE_OFF, "Off"), TRX(CHAN_LABEL_TX, "TX"),
+	TRX(CHAN_LABEL_RX, "RX") };
 #if CONFIG_UI_COLOR
 static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT };
 static const tr_id_t n_theme[] = { TRN(SET_VALUE_THEME_DARK, "Dark"), TRN(SET_VALUE_THEME_LIGHT, "Light"),
@@ -6841,6 +6845,8 @@ static const set_item_t s_display[] = {
 	NUMBER(TRN(SET_LABEL_BRIGHTNESS, "Brightness"), "backlight", UI_SET_BRIGHTNESS, 10, 100, 10, "%"),
 	LIST(TRN(SET_LABEL_BACKLIGHT_DIM_OFF, "Backlight Dim/Off"), "timeout", UI_SET_BACKLIGHT_S, v_backlight,
 		n_backlight),
+	LIST(TRN(SET_LABEL_BACKLIGHT_TXRX, "Backlight TX/RX"), "screen light receive transmit squelch",
+		UI_SET_BACKLIGHT_TXRX, v_bltxrx, n_bltxrx),
 #if CONFIG_UI_COLOR	// a radio whose only screen is monochrome has no colors to set: no rows for them
 	LIST(TRN(SET_LABEL_THEME, "Theme"), "contrast", UI_SET_THEME, v_theme, n_theme),
 	LIST(TRN(SET_LABEL_HIGHLIGHT_COLOR, "Highlight color"), "accent", UI_SET_ACCENT, v_accent, n_accent),

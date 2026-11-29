@@ -227,6 +227,25 @@ static void test_encoder_idle(void)
 	CHECK(now - e.last_activity_ms == 0);	// holding a key counts as activity
 }
 
+// PTT is no key activity, so Settings > Display > Backlight TX/RX decides whether transmitting lights the screen
+// (core/ui/ui.c). Another key held with it still counts
+static void test_ptt_idle(void)
+{
+	reset(0);
+	run(1000, 0);
+	keys = 1u << K_PTT;
+	run(3000, 0);
+	CHECK(now - e.last_activity_ms >= 3990);
+	CHECK(count(ACT_PTT, GESTURE_DOWN) == 1);	// the key's own edges are untouched
+	keys = 0;
+	run(1000, 0);
+	CHECK(now - e.last_activity_ms >= 4990);
+	CHECK(count(ACT_PTT, GESTURE_UP) == 1);
+	keys = (1u << K_PTT) | (1u << K_OK);
+	run(500, 0);
+	CHECK(now - e.last_activity_ms == 0);
+}
+
 // DTMF keys (radio-features.md 3.7): their edges go to the callback; a hold it takes sends no gestures
 static bool dtmf_take;
 static char dtmf_log[16];
@@ -355,6 +374,7 @@ int main(void)
 	test_chord();
 	test_held_at_start();
 	test_encoder_idle();
+	test_ptt_idle();
 	test_dtmf();
 	test_inject_late_scans();
 	printf("# inputTest: %d checks, %s\n", checks, failures ? "FAILED" : "PASSED");

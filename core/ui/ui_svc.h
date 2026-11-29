@@ -265,6 +265,10 @@ enum { UI_GPS_POWER_NONE, UI_GPS_POWER_OFF, UI_GPS_POWER_ON };
 uint8_t ui_svc_gps_power(void);
 // One satellite for the GPS screen's sky plot and signal bars
 enum { UI_GNSS_GPS, UI_GNSS_GLONASS, UI_GNSS_GALILEO, UI_GNSS_BEIDOU, UI_GNSS_QZSS, UI_GNSS_COUNT };
+
+// What lights the screen by itself (Settings > Display > Backlight TX/RX, UI_SET_BACKLIGHT_TXRX). The values are the
+// settings_t.ui_flags2 bits
+enum { TXRX_BACKLIGHT_TXRX, TXRX_BACKLIGHT_NONE, TXRX_BACKLIGHT_TX, TXRX_BACKLIGHT_RX };
 typedef struct {
 	uint8_t sys;		// UI_GNSS_*
 	uint8_t num;		// its number within the system
@@ -430,6 +434,9 @@ typedef enum {
 	// position comes from (position_pref_t), the fixed position in 1e-7 degree (both 0 = not set), our position
 	// sent in DMR voice calls 0 / 1 (ETSI GPS Info, CONFIG_DMR_GPS)
 	UI_SET_POS_SOURCE, UI_SET_POS_FIXED_LAT, UI_SET_POS_FIXED_LON, UI_SET_POS_DMR_CALLS,
+	// What lights the screen by itself, TXRX_BACKLIGHT_* (Settings > Display; settings_t.ui_flags2). Last of the
+	// ids with a RAM slot: an id put in earlier renumbers every one after it
+	UI_SET_BACKLIGHT_TXRX,
 	UI_SET_RAM_COUNT,	// the ids up to here have a slot in ui_svc_ram_get/set's table; those after live elsewhere only
 	// Home's talk line: the talkgroup's name first, 1 on (Settings > Display; updown_home bit 7, ui_svc_storage.c)
 	UI_SET_LABEL_FIRST = UI_SET_RAM_COUNT,

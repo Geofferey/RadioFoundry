@@ -313,6 +313,8 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		return (SETTINGS_FIELD(ui_flags) & ui_flag(id)) != 0;
 	case UI_SET_VIBRATE:
 		return (SETTINGS_FIELD(ui_flags) & SETTINGS_UI_NO_VIBRATE) == 0;
+	case UI_SET_BACKLIGHT_TXRX:
+		return SETTINGS_FIELD(ui_flags2) & SETTINGS_UI2_BACKLIGHT_MASK;
 	case UI_SET_THEME:
 		return settings_theme_of(SETTINGS_FIELD(theme));
 	case UI_SET_ACCENT:
@@ -479,6 +481,12 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 		st = settings_begin();
 		st->updown_home = (uint8_t)(value != 0 ? st->updown_home | SETTINGS_HOME_LABEL_FIRST :
 					    st->updown_home & ~SETTINGS_HOME_LABEL_FIRST);
+		settings_end(hal_millis());
+		return true;
+	case UI_SET_BACKLIGHT_TXRX:
+		st = settings_begin();
+		st->ui_flags2 = (uint8_t)((st->ui_flags2 & ~SETTINGS_UI2_BACKLIGHT_MASK) |
+					  (value & SETTINGS_UI2_BACKLIGHT_MASK));
 		settings_end(hal_millis());
 		return true;
 	case UI_SET_VIBRATE:

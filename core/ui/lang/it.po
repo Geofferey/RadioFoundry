@@ -3953,6 +3953,11 @@ msgid "Backlight Dim/Off"
 msgstr "Retroill. Dim/Off"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_LABEL_BACKLIGHT_TXRX"
+msgid "Backlight TX/RX"
+msgstr "Luce TX/RX"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_LABEL_THEME"
 msgid "Theme"
 msgstr "Tema"

@@ -255,7 +255,8 @@ typedef struct {
 	// copy 60 bytes
 	uint8_t sig_dmr[3];
 	uint8_t sig_fm[3];
-	uint8_t reserved11[2];		// 0
+	uint8_t ui_flags2;		// reserved11[0]: SETTINGS_UI2_* bits
+	uint8_t reserved11[1];		// 0
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
@@ -407,6 +408,14 @@ static inline void settings_set_tones_off(settings_t *s, uint8_t off)
 #define SETTINGS_UI_HEAR_ALL		0x20u	// hear all on whenever a DMR channel is selected
 #define SETTINGS_UI_NO_VIBRATE		0x40u	// vibrate for alerts off (0 = on: older records keep it on)
 #define SETTINGS_UI_DUAL_TALK_BACK	0x80u	// dual watch: after a call on the other channel, PTT talks there a while
+
+// settings_t.ui_flags2
+// What lights the screen by itself (Settings > Display > Backlight TX/RX), bits 0-1. A zeroed record is TXRX
+#define SETTINGS_UI2_BACKLIGHT_MASK	0x03u
+#define SETTINGS_UI2_BACKLIGHT_TXRX	0x00u	// transmit and receive
+#define SETTINGS_UI2_BACKLIGHT_NONE	0x01u	// neither
+#define SETTINGS_UI2_BACKLIGHT_TX	0x02u	// our own transmission only
+#define SETTINGS_UI2_BACKLIGHT_RX	0x03u	// a reception only
 
 // The vocoder's mic options in settings_t.accent bits 6-7: no byte was left for them, and a record from before reads
 // as 0, noise reduction on and AGC off
