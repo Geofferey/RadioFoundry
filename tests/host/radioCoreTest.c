@@ -1300,13 +1300,8 @@ static void peak_open(uint8_t thr, int16_t rssi)
 	CHECK(sm.view.state == RS_RX);
 }
 
-// A voice peak (#906): speech above about 2 kHz on a 12.5 kHz channel raises the noise reading over the close line for
-// a few polls, past the fast close line from a sender that deviates wide, while the carrier stays as strong. The
-// squelch holds through it, and still closes at once when the carrier goes (also when the strength reading lags the
-// noise by a poll), after two polls when the strength falls, after RADIO_SQL_PEAK_POLLS when the noise stays up, and
-// as before on a carrier near the floor or a 25 kHz channel
-// radio_sm_sql_fast: a reading past the fast close line between polls cuts the speaker, and the poll that follows
-// owns the rest (radio-features.md 3.5)
+// radio_sm_sql_fast: carrier mode requires a strength collapse or a noise/strength pair. The poll that follows owns
+// the squelch state and the voice-peak hold (radio-features.md 3.5)
 static void test_squelch_fast_mute(void)
 {
 	setup_codeplug();
@@ -1319,6 +1314,7 @@ static void test_squelch_fast_mute(void)
 	CHECK(sm.view.state == RS_RX && hw.audio);
 	// The carrier goes between polls: the speaker is cut there, the state waits for the poll
 	rx_signal(gone, true);
+	hw.st.rssi_dbm = -125;
 	radio_sm_sql_fast(&sm, now);
 	CHECK(!hw.audio && sm.view.state == RS_RX);
 	radio_sm_sql_fast(&sm, now);		// again while muted: nothing more to do
@@ -1331,6 +1327,7 @@ static void test_squelch_fast_mute(void)
 	poll_for(RADIO_POLL_MS);
 	CHECK(sm.view.state == RS_RX && hw.audio);
 	rx_signal(gone, true);
+	hw.st.rssi_dbm = -125;
 	radio_sm_sql_fast(&sm, now);
 	CHECK(!hw.audio);
 	rx_signal(thr - 10, true);
@@ -1345,12 +1342,12 @@ static void test_squelch_fast_mute(void)
 	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_PAIR_DB);
 	radio_sm_sql_fast(&sm, now);
 	CHECK(!hw.audio && sm.view.state == RS_RX);
-	// A voice peak is the same noise with the carrier where it was: nothing cut
+	// A voice peak can pass the fast noise line while the carrier stays strong: nothing is cut
 	rx_signal(thr - 10, true);
 	poll_for(RADIO_POLL_MS);
 	CHECK(sm.view.state == RS_RX && hw.audio);
-	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB);
-	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_PEAK_RSSI_DB);
+	hw.st.noise = gone;
+	hw.st.rssi_dbm = -80;
 	radio_sm_sql_fast(&sm, now);
 	CHECK(hw.audio);
 	rx_signal(thr - 10, true);
@@ -1384,8 +1381,8 @@ static void test_squelch_fast_mute(void)
 	req(RREQ_CLEAR_TEMP, 0);
 }
 
-// The RX tone going while the carrier is still there is the other station's turn-off: the speaker is cut before the
-// carrier drops, and the poll's tone debounce is untouched, so the audio comes back if the tone does
+// Carrier mode leaves a raw tone loss to the debounce. Aggressive mode cuts on it for A/B testing, and changing the
+// mode clears a cut already in force.
 static void test_squelch_fast_tone_off(void)
 {
 	setup_codeplug();
@@ -1403,28 +1400,38 @@ static void test_squelch_fast_tone_off(void)
 	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
 	CHECK(sm.view.state == RS_RX && hw.audio && sm.sql_rssi == -80);
 
+	CHECK(sm.set.sql_fast == RADIO_SQL_FAST_CARRIER && sm.view.sql_fast == RADIO_SQL_FAST_CARRIER);
 	hw.st.tone_ok = false;			// the tone goes, the carrier stays where it was
 	radio_sm_sql_fast(&sm, now);
-	CHECK(!hw.audio && sm.view.state == RS_RX && sm.view.tone_ok);
-	poll_for(RADIO_POLL_MS);		// the debounce still has the tone: the speaker comes back
 	CHECK(sm.view.state == RS_RX && hw.audio && sm.view.tone_ok);
-	radio_sm_sql_fast(&sm, now);		// the fast step after a poll due on the same task pass cuts it again
-	CHECK(sm.view.state == RS_RX && !hw.audio && sm.view.tone_ok);
-	// The tone gone for the whole debounce closes the squelch
-	poll_for(RADIO_POLL_MS * RADIO_TONE_OFF_POLLS);
-	CHECK(!sm.view.tone_ok && sm.view.state == RS_IDLE && !hw.audio);
 
-	// No test on the carrier: a fade that takes the tone with it cuts too, and costs the audio until the poll
-	rx_signal(thr - 10, true);
-	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
-	CHECK(sm.view.state == RS_RX && hw.audio);
-	hw.st.tone_ok = false;
-	hw.st.rssi_dbm = -95;
+	radio_settings_t set = sm.set;
+	set.sql_fast = RADIO_SQL_FAST_AGGRESSIVE;
+	radio_sm_set_settings(&sm, &set, now);
 	radio_sm_sql_fast(&sm, now);
 	CHECK(!hw.audio && sm.view.state == RS_RX);
-	rx_signal(thr - 10, true);		// the tone back: the poll plays again
-	poll_for(RADIO_POLL_MS);
-	CHECK(sm.view.state == RS_RX && hw.audio);
+	set.sql_fast = RADIO_SQL_FAST_CARRIER;
+	radio_sm_set_settings(&sm, &set, now);
+	CHECK(hw.audio && !sm.sql_mute && sm.view.sql_fast == RADIO_SQL_FAST_CARRIER);
+
+	// Off ignores even a full strength collapse. Aggressive keeps the noise-only behavior available for comparison.
+	set.sql_fast = RADIO_SQL_FAST_OFF;
+	radio_sm_set_settings(&sm, &set, now);
+	hw.st.rssi_dbm = -125;
+	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio);
+	set.sql_fast = RADIO_SQL_FAST_AGGRESSIVE;
+	radio_sm_set_settings(&sm, &set, now);
+	hw.st.rssi_dbm = -80;
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio);
+
+	CHECK(debuglink_is_feature_op(DL_OP_SQL_FAST));
+	CHECK(debuglink_radio_feature_op(DL_OP_SQL_FAST, NULL, 0) == DL_ST_BAD_ARG);
+	CHECK(debuglink_radio_feature_op(DL_OP_SQL_FAST, (const uint8_t[]){ RADIO_SQL_FAST_COUNT }, 1) == DL_ST_BAD_ARG);
+	CHECK(debuglink_radio_feature_op(DL_OP_SQL_FAST, (const uint8_t[]){ RADIO_SQL_FAST_CARRIER }, 1) == DL_ST_OK);
+	CHECK(sm.set.sql_fast == RADIO_SQL_FAST_CARRIER && sm.view.sql_fast == RADIO_SQL_FAST_CARRIER && hw.audio);
 }
 
 static void test_squelch_voice_peak(void)
@@ -1442,6 +1449,8 @@ static void test_squelch_voice_peak(void)
 		hw.st.noise = (uint8_t)(peak + n * 10);
 		hw.st.rssi_dbm = -71;
 		for (int i = 0; i < 5; i++) {
+			radio_sm_sql_fast(&sm, now);
+			CHECK(hw.audio);
 			poll_for(RADIO_POLL_MS);
 			CHECK(sm.view.state == RS_RX && hw.audio);
 		}
@@ -3347,21 +3356,25 @@ static void test_persist(void)
 	// The radio core's settings (radio_set_settings) are saved and in effect after a reboot
 	radio_settings_t rs;
 	radio_settings_default(&rs);
-	CHECK(sm.set.tot_s == rs.tot_s && sm.set.key_beep);
+	CHECK(sm.set.tot_s == rs.tot_s && sm.set.key_beep && sm.set.sql_fast == RADIO_SQL_FAST_CARRIER);
 	rs.tot_s = 45;
 	rs.key_beep = false;
 	rs.roger_beep = true;
 	rs.vox_level = 99;			// clamped to 10
+	rs.sql_fast = RADIO_SQL_FAST_AGGRESSIVE;
 	radio_sm_set_settings(&sm, &rs, now);
 	settings_t cur;
 	settings_read(&cur);
-	CHECK(cur.rs_stored == 1 && cur.rs_tot_s == 45 && cur.rs_vox_level == 10);
+	CHECK(cur.rs_stored == 1 && cur.rs_tot_s == 45 && cur.rs_vox_level == 10 &&
+	      cur.rs_sql_fast == RADIO_SQL_FAST_AGGRESSIVE + 1);
 	boot();
-	CHECK(sm.set.tot_s == 45 && !sm.set.key_beep && sm.set.roger_beep && sm.set.vox_level == 10);
+	CHECK(sm.set.tot_s == 45 && !sm.set.key_beep && sm.set.roger_beep && sm.set.vox_level == 10 &&
+	      sm.set.sql_fast == RADIO_SQL_FAST_AGGRESSIVE);
 	settings_begin()->rs_stored = 0;	// never set: the defaults
 	settings_end(now);
 	boot();
-	CHECK(sm.set.tot_s == RADIO_TOT_DEFAULT_S && sm.set.key_beep && !sm.set.roger_beep);
+	CHECK(sm.set.tot_s == RADIO_TOT_DEFAULT_S && sm.set.key_beep && !sm.set.roger_beep &&
+	      sm.set.sql_fast == RADIO_SQL_FAST_CARRIER);
 
 	// The DMR data service's settings: saved when they change, back after a reboot
 	dmrDataSettings_t ds;
@@ -5563,6 +5576,12 @@ static void test_ui_settings(void)
 	CHECK(ui_svc_setting_get(UI_SET_KEY_TONES) == 1 && ui_svc_setting_get(UI_SET_TONE_VOLUME) == 7);
 	CHECK(ui_svc_setting_get(UI_SET_TOT_S) == 90 && ui_svc_setting_get(UI_SET_BACKLIGHT_S) == 20);
 	CHECK(ui_svc_setting_get(UI_SET_BATTERY_SAVER) == 1);
+	CHECK(ui_svc_setting_get(UI_SET_SQL_FAST) == RADIO_SQL_FAST_CARRIER);
+	CHECK(ui_svc_setting_set(UI_SET_SQL_FAST, RADIO_SQL_FAST_AGGRESSIVE));
+	ui_svc_apply(UI_SET_SQL_FAST, RADIO_SQL_FAST_AGGRESSIVE);
+	CHECK(ui_svc_setting_get(UI_SET_SQL_FAST) == RADIO_SQL_FAST_AGGRESSIVE &&
+	      sm.view.sql_fast == RADIO_SQL_FAST_AGGRESSIVE);
+	ui_svc_apply(UI_SET_SQL_FAST, RADIO_SQL_FAST_CARRIER);
 	// Backlight (EP): > 0 dims then goes off at 4x, 0 always on, < 0 dims after -value and never goes off
 	static const struct { int32_t v; uint16_t dim, off; int32_t back; } bl[] = {
 		{ 30, 30, 120, 30 }, { 0, 0, 0, 0 }, { -30, 30, 0, -30 },
@@ -6640,7 +6659,7 @@ static void test_factory_reset(void)
 	CHECK(settings_flush());
 	n_ev = 0;
 	CHECK(ui_svc_factory_reset());
-	sim_flash_cut_after(452);	// the settings records (page 1: 192 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
+	sim_flash_cut_after(456);	// the settings records (page 1: 196 + 4 bytes, page 0: 252 + 4, rounded up as the sizes are) go in, the native erase fails
 	storage_job_poll();
 	sim_flash_power_on();
 	CHECK(n_ev == 1 && strstr(tr_en(last_ev.why), "native") != NULL);

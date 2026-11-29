@@ -3785,6 +3785,16 @@ msgid "Channel"
 msgstr "信道"
 
 #: core/ui/ui_menus.c
+msgctxt "SQL_FAST_VALUE_CARRIER"
+msgid "Carrier"
+msgstr "载波"
+
+#: core/ui/ui_menus.c
+msgctxt "SQL_FAST_VALUE_AGGRESSIVE"
+msgid "Aggressive"
+msgstr "激进"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_VALUE_MSGFMT_AUTOMATIC"
 msgid "Automatic"
 msgstr "自动"
@@ -4003,6 +4013,11 @@ msgstr "发射超时"
 msgctxt "SET_LABEL_DEFAULT_SQUELCH"
 msgid "Default squelch"
 msgstr "默认静噪"
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FAST_SQUELCH"
+msgid "Fast squelch"
+msgstr "快速静噪"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_VFO_STEP"

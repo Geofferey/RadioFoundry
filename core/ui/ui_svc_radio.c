@@ -496,6 +496,9 @@ void ui_svc_apply(uint8_t id, int32_t value)
 	case UI_SET_BATTERY_SAVER:
 		rs.rx_save = value != 0 ? (rs.rx_save != 0 ? rs.rx_save : 1) : 0;
 		break;
+	case UI_SET_SQL_FAST:
+		rs.sql_fast = (uint8_t)(v16 < RADIO_SQL_FAST_COUNT ? v16 : RADIO_SQL_FAST_CARRIER);
+		break;
 	case UI_SET_REPLY_S:		// 0..30 s. The value shown for "the codeplug's" (at start-up) keeps it so
 		if (value != ui_svc_reply_shown(&rs)) {
 			rs.reply_s = value >= 0 && value <= 30 ? (uint8_t)value : RADIO_REPLY_CODEPLUG;

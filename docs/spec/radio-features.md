@@ -293,57 +293,28 @@ rather than show "VOX on" for a VOX that never keys.
 
 ### 3.5 Squelch tail elimination
 
-The fast speaker cut below acts on the RX tone or code going away. The debounced tone state still controls whether
-the squelch closes, so a false decoder drop can cost audio only until a poll and fast step see the tone again. There
-is no separate reverse-burst phase detector.
+The noise squelch closes after `RADIO_SQL_CLOSE_POLLS` (2) polls over the close line (open threshold plus
+`RADIO_SQL_HYST_DB`), or after one poll when noise is at least `RADIO_SQL_FAST_CLOSE_DB` (12 dB) over it. On a
+12.5 kHz channel, the voice-peak hold keeps valid high-frequency or over-deviated speech from closing the squelch
+while signal strength remains within `RADIO_SQL_PEAK_RSSI_DB` (3 dB) of the last poll that held it. The hold lasts
+`RADIO_SQL_PEAK_POLLS` (16) polls and requires a carrier at least `RADIO_SQL_PEAK_FLOOR_DB` (10 dB) over the learned
+receiver floor. Wider channels and weaker carriers do not use the hold. The core view's `sql_close` is the number of
+polls over the line at the last close.
 
-The noise squelch shortens the tail itself. It closes after `RADIO_SQL_CLOSE_POLLS` (2) polls over the close line
-(open threshold + `RADIO_SQL_HYST_DB`), 50 ms, but after one poll when the noise is `RADIO_SQL_FAST_CLOSE_DB` (12 dB)
-or more over it: a carrier that goes takes the noise far over the line at once, while a fade crosses it by a little.
-A voice peak doesn't close the squelch. On a 12.5 kHz channel, speech above about 2 kHz (fricatives such as S, SH
-and T) raises some receivers' noise reading over the close line for 100-300 ms, past the fast close line from a sender
-that deviates wide, while the carrier stays as strong as it was. On a 12.5 kHz channel, noise over the line with the
-RX tone still heard and the signal strength within `RADIO_SQL_PEAK_RSSI_DB` (3 dB) of the last poll that held the
-squelch open closes only after `RADIO_SQL_PEAK_POLLS` (16) polls, 400 ms: the longest sibilant plus 100 ms. A carrier
-that goes takes the strength down with the noise up: one poll past the fast close line, two otherwise. If the strength
-reading lags the noise reading by a poll, the second poll sees the drop and closes on schedule. A lost RX tone closes
-as before. Wider channels never hold.
+Settings > Talk & listen > Fast squelch controls `radio_sm_sql_fast()`. The selected mode is saved and appears as
+`sql_fast` in the core view:
 
-The hold needs a carrier `RADIO_SQL_PEAK_FLOOR_DB` (10 dB) over the receiver's floor, so that a weak carrier's drop
-always moves the strength by more than 3 dB. The core learns the floor from idle polls with the noise over the level
-1 close line: the floor follows a lower reading at once and rises 1 dB every `RADIO_SQL_FLOOR_RISE_POLLS` (4) polls.
-Until the first idle poll there is no floor and no hold. A weaker carrier closes on voice peaks as before.
-
-The core view's `sql_close` gives the number of polls over the line at the last close: 1 or 2 for a carrier that went,
-16 for a hold that ran out. Widening the receive filter also lowered the reading on voice, but raised the reading on
-weak signals by up to 8 dB, so the squelch would open later on a weak station.
-
-Squelch level 0 (always open) and the APRS hold (`RADIO_SQL_CLOSE_POLLS_APRS`) keep their own timing. On one board
-(BK4819 receiver) the tail at the speaker went from 55 ms to 15-35 ms in three calls (measured,
-`test_fm_rx_speaker`); what is left is the poll and the chip's noise reading lag.
-
-`radio_sm_sql_fast()` takes the poll out of that. The radio task calls it every `RADIO_SQL_FAST_MS` (2 ms) between
-polls and cuts the speaker there (`sql_mute`, read by `outputs()`) on any of three readings, each a comparison on the
-status it reads anyway:
-
-| Reading | What it is |
+| Mode | Between-poll behavior |
 |---|---|
-| noise `RADIO_SQL_FAST_CLOSE_DB` over the close line | the carrier went, as the poll's own fast close sees it |
-| strength `RADIO_SQL_FAST_RSSI_DB` under `sql_rssi`, or noise over the close line with the strength `RADIO_SQL_FAST_PAIR_DB` under it | the carrier went, from the chip's other register, past any averaging in its noise indicator. A voice peak never moves it, so the pair is sure sooner than either reading alone |
-| the RX tone gone, whatever the carrier reads | the other station's CTCSS or DCS turn-off, which comes before its carrier drops: the speaker is cut before there is any noise. A fade, or a decoder that drops out for a reading, cuts too and costs the audio until the next poll |
+| Off | No fast speaker cut. The 25 ms squelch poll owns all closing |
+| Carrier (default) | Every `RADIO_SQL_FAST_MS` (2 ms), cut when strength is at least `RADIO_SQL_FAST_RSSI_DB` (20 dB) below the last held reading, or when noise is over the close line and strength is at least `RADIO_SQL_FAST_PAIR_DB` (6 dB) below it |
+| Aggressive | Carrier mode plus a raw RX tone loss or noise at least `RADIO_SQL_FAST_CLOSE_DB` over the close line. This can cut valid audio when a tone decoder drops out or speech raises the noise reading |
 
-The view counts each cut by what its reading says happened (the debug link's `sql_fast.*`): `sql_fast_tone` the
-turn-off with the carrier still there, the only cut that beats the noise; `sql_fast_late` the same turn-off alongside
-a carrier reading, a decoder that released too late; `sql_fast_rssi` and `sql_fast_noise` a carrier reading on its
-own, a decoder that had not released at all. The last three are the overs whose tail is heard.
-
-Nothing else happens there: the state, `close_count`, the holds, the idle tone and the LEDs are the
-poll's, and the poll clears `sql_mute` before it decides, so a reading taken during a voice peak costs the audio until
-the next poll and no more. When both steps are due on one task pass, the poll runs first and the fast step can cut
-the speaker from the new reading. It runs only for a plain FM reception with a squelch level: not with the monitor
-on, level 0, AM, broadcast, a parked channel, the hotspot, the bench, or an APRS job or listen
-(`RADIO_SQL_CLOSE_POLLS_APRS` has its own timing). The status read is the board's, so it costs one more reading every
-2 ms while the squelch is open.
+The fast step changes only the speaker mute. The squelch state, tone debounce, voice-peak hold and LEDs remain on the
+poll cadence. The poll clears the fast mute before it decides, and changing the mode clears one already in force.
+When both steps are due on one task pass, the poll runs first. Fast squelch runs only for an ordinary FM reception
+with a nonzero squelch level. Monitor, AM, broadcast, parked channels, hotspot, the air bench and APRS jobs keep their
+own receive timing. An enabled mode adds one receiver status read every 2 ms while that squelch is open.
 
 ### 3.6 Mic gain
 

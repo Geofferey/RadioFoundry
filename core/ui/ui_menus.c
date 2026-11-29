@@ -6736,6 +6736,9 @@ static const tr_id_t n_step[] = { TRN(VALUE_AUTO, "Auto"), TRX(VALUE_2_5_KHZ, "2
 static const int16_t v_bcast_step[] = { 200, 100 };	// kHz
 static const tr_id_t n_bcast_step[] = { TRX(VALUE_200_KHZ, "200 kHz"), TRX(VALUE_100_KHZ, "100 kHz") };
 #endif
+static const int16_t v_sql_fast[] = { RADIO_SQL_FAST_OFF, RADIO_SQL_FAST_CARRIER, RADIO_SQL_FAST_AGGRESSIVE };
+static const tr_id_t n_sql_fast[] = { TRN(VALUE_OFF, "Off"), TRN(SQL_FAST_VALUE_CARRIER, "Carrier"),
+	TRN(SQL_FAST_VALUE_AGGRESSIVE, "Aggressive") };
 #if CONFIG_DUAL_WATCH
 static const int16_t v_dual_wait[] = { 500, 1000, 1500, 2000, 3000, 5000 };	// ms
 static const tr_id_t n_dual_wait[] = { TRX(VALUE_0_5_S, "0.5 s"), TRX(VALUE_1_S, "1 s"), TRX(VALUE_1_5_S, "1.5 s"),
@@ -6866,6 +6869,8 @@ static const set_item_t s_talk[] = {
 	NUMBER(TRN(SET_LABEL_REPLY_WINDOW, "Reply window"), NULL, UI_SET_REPLY_S, 0, 30, 1, " s"),
 	LIST(TRN(SET_LABEL_TX_TIMEOUT, "TX timeout"), "TOT", UI_SET_TOT_S, v_tot, n_tot),
 	NUMBER(TRN(SET_LABEL_DEFAULT_SQUELCH, "Default squelch"), NULL, UI_SET_SQUELCH, 0, 9, 1, NULL),
+	LIST(TRN(SET_LABEL_FAST_SQUELCH, "Fast squelch"), "tail pop noise carrier", UI_SET_SQL_FAST, v_sql_fast,
+		n_sql_fast),
 #if CONFIG_VFO
 	LIST(TRN(SET_LABEL_VFO_STEP, "VFO step"), "frequency tuning channel spacing", UI_SET_VFO_STEP, v_step, n_step),
 #endif

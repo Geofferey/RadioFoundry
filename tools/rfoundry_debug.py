@@ -240,6 +240,7 @@ OP_PA_KEYUP = 37
 OP_VFO_SFR = 38
 OP_P25 = 42
 OP_NXDN = 43
+OP_SQL_FAST = 44
 P25_TALKAROUND = {"auto": 0, "on": 1, "off": 2}
 CHANNEL_MODES = {"fm": 0, "dmr": 1, "p25": 2, "nxdn": 3}
 # The VFO's SFR role names (sfrRole_t, docs/spec/sfr.md 4): off, user, user of an ERDM repeater, repeater, ERDM style
@@ -1481,6 +1482,13 @@ class DebugLink:
         cur.update(kw)
         self.nxdn_settings(**cur)
 
+    def sql_fast(self, mode):
+        """Set the saved between-poll FM speaker cut: off, carrier, or aggressive (RADIO op 44)."""
+        modes = {"off": 0, "carrier": 1, "aggressive": 2}
+        if mode not in modes:
+            raise ValueError("sql_fast: off|carrier|aggressive")
+        self.radio(OP_SQL_FAST, bytes([modes[mode]]))
+
     def vfo_sfr(self, role, inbound_ts=1, framing=0, hang=0):
         """The VFO's SFR role (RADIO op 38; sfr.md 4), saved with the VFO: role a SFR_ROLES name or 0..4, the inbound
         slot 1 / 2, framing 0..3, hang 0..3: a codeplug channel's SFR byte A. The outbound color code is the VFO's own.
@@ -2166,6 +2174,10 @@ def cmd_radio(link, a):
         print(f"power={lvl} power_name={name}")
     elif op == "squelch":
         link.squelch_step(num(0))
+    elif op == "sql-fast":
+        if args[:1] not in (["off"], ["carrier"], ["aggressive"]):
+            raise SystemExit("sql-fast off|carrier|aggressive")
+        link.sql_fast(args[0])
     elif op == "bw":
         link.bandwidth(args[:1] == ["25"])
     elif op == "tone":                # tone tx|rx|both none|ctcss|dcs|dcs_inv VALUE
@@ -3193,7 +3205,8 @@ def main(argv=None):
                                   "monitor", "clear", "reply-cancel", "hotspot-exit", "target", "contact", "call-back",
                                   "target-clear", "privacy", "scan", "scan-vfo", "beep", "burst", "set", "usb",
                                   "usb-settings", "ppp", "vibrate", "mode", "cc", "ts", "sfr", "copy-vfo", "voice-test", "dtmf",
-                                  "tx-limit", "tx-drive", "pa-keyup", "pa-sweep", "pa-keyrun", "p25", "nxdn"])
+                                  "tx-limit", "tx-drive", "pa-keyup", "pa-sweep", "pa-keyrun", "p25", "nxdn",
+                                  "sql-fast"])
     p.add_argument("args", nargs="*")
     p = sub.add_parser("data", help="DMR data: sms, call alert, radio check, settings, inbox")
     p.add_argument("op", choices=["sms", "alert", "check", "settings", "inbox", "read", "emergency", "em-settings",

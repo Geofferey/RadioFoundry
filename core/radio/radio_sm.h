@@ -52,26 +52,19 @@
 // far above the close line (open threshold + RADIO_SQL_HYST_DB) closes after one poll, which halves the squelch tail
 // (radio-features.md 3.5)
 #define RADIO_SQL_FAST_CLOSE_DB	12
-// That reading is also looked for between polls, every RADIO_SQL_FAST_MS (radio_sm_sql_fast): the speaker is cut
-// there, so the tail is this long rather than a whole poll. Only the audio moves; the squelch state, its counters and
-// the holds stay on the poll's cadence, and the poll lets the audio back if the squelch holds. It also sets how
-// narrow a window the reading may be seen in: the RX tone's turn-off is sampled between the tone going and the
-// carrier dropping, so a longer period walks past the short ones. It costs a status reading this often while the
-// squelch is open, and nothing while it is closed
+// The enabled fast squelch mode reads status between polls this often. Only the speaker moves; the squelch state and
+// holds stay on the poll's cadence, and the poll lets audio back if the squelch holds. It costs one status read each
+// period while an ordinary FM squelch is open, and none while it is closed
 #define RADIO_SQL_FAST_MS	2
-// It cuts the speaker on three readings, each a comparison on the status it reads anyway. The noise line above is
-// one; a strength this far under what the squelch held at (sql_rssi) is the second, from the chip's other register
-// and past any averaging in its noise indicator, and a voice peak never moves it
+// Carrier and aggressive modes cut when strength falls this far under the last poll that held the squelch
 #define RADIO_SQL_FAST_RSSI_DB	20
 // Either reading alone has to wait to be sure: the noise for RADIO_SQL_FAST_CLOSE_DB over the line, the strength for
 // RADIO_SQL_FAST_RSSI_DB. Together they are sure sooner, and only a carrier that goes moves both. Noise merely over
 // the close line with the strength this far under sql_rssi is one: a voice peak leaves the carrier where it was
 // (within RADIO_SQL_PEAK_RSSI_DB), so it cannot read as this pair
 #define RADIO_SQL_FAST_PAIR_DB	6
-// The third is the RX tone going, with nothing asked of the carrier: that is the other station ending its over (a
-// CTCSS or DCS turn-off), which comes before its carrier drops, so the speaker is cut before there is any noise to
-// hear. A fade, or a decoder that drops out for a reading, cuts too and costs the audio until the next poll, which
-// is the price of catching every turn-off there is
+// Aggressive mode additionally cuts on the noise line alone or a raw RX tone loss. Carrier mode excludes both because
+// speech can raise the noise reading and a tone decoder can drop during a valid reception
 // A voice peak: on a 12.5 kHz channel, speech above about 2 kHz (fricatives) raises the noise reading over the close
 // line for 100-300 ms, past the fast close line when the sender deviates wide, while the carrier stays as strong as it
 // was (#906). Noise over the line with the signal strength within RADIO_SQL_PEAK_RSSI_DB of the last poll the squelch

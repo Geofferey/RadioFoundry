@@ -466,6 +466,8 @@ typedef enum {
 	// One step of a chain, set whole (its frequency and length in one write of the settings area): the value is
 	// UI_SIG_STEP(event, step, Hz, ms). Write only
 	UI_SET_SIG_STEP,
+	// The between-poll FM speaker cut, radio_sql_fast_t (Settings > Talk & listen; radio_settings_t.sql_fast)
+	UI_SET_SQL_FAST,
 	UI_SET_COUNT
 } ui_setting_t;
 

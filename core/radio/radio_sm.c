@@ -211,6 +211,7 @@ void radio_settings_default(radio_settings_t *s)
 	s->rpt_beacon = false;		// transmits: off until the user turns it on (P7)
 	s->sfr_rx = 0;			// DMR_SFR_RX_REPEATER
 	s->sfr_cwid = 0;		// transmits: off until the user turns it on
+	s->sql_fast = RADIO_SQL_FAST_CARRIER;
 }
 
 static void activity(radio_sm_t *sm, uint32_t now_ms)
@@ -7960,6 +7961,9 @@ static void clamp_settings(radio_settings_t *s)
 	if (s->bcast_step > RADIO_BCAST_STEP_100) {
 		s->bcast_step = RADIO_BCAST_STEP_200_ODD;
 	}
+	if (s->sql_fast >= RADIO_SQL_FAST_COUNT) {
+		s->sql_fast = RADIO_SQL_FAST_CARRIER;
+	}
 	if (s->roam_rssi_dbm < -125) {
 		s->roam_rssi_dbm = -125;
 	} else if (s->roam_rssi_dbm > -60) {
@@ -8061,6 +8065,9 @@ static void settings_to_radio(const settings_t *st, radio_settings_t *s)
 	s->backlight_dim_s = st->rs_backlight_dim_s;
 	s->backlight_off_s = st->rs_backlight_off_s;
 	s->reply_s = st->rs_reply_s;
+	if (st->rs_sql_fast != 0) {
+		s->sql_fast = (uint8_t)(st->rs_sql_fast - 1u);
+	}
 	clamp_settings(s);
 }
 
@@ -8090,6 +8097,7 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms)
 	st->rs_reply_s = s->reply_s;
 	st->rs_dual_delay = (uint8_t)(s->dual_delay_ms / 100u + 1u);
 	st->rs_bcast_step = (uint8_t)(s->bcast_step + 1u);
+	st->rs_sql_fast = (uint8_t)(s->sql_fast + 1u);
 	settings_set_tones_off(st, s->tones_off);
 #if CONFIG_SIG_TONES
 	for (int i = 0; i < SIG_EV_COUNT; i++) {
@@ -8114,6 +8122,7 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms)
 
 static void use_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now_ms)
 {
+	bool sql_fast_changed = s->sql_fast != sm->set.sql_fast;
 #if CONFIG_DMR
 	bool inhibit_changed = s->tx_inhibit != sm->set.tx_inhibit;
 	bool reply_changed = s->reply_s != sm->set.reply_s || s->sfr_rx != sm->set.sfr_rx ||
@@ -8125,6 +8134,11 @@ static void use_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now
 #endif
 	sm->set = *s;
 	clamp_settings(&sm->set);
+	sm->view.sql_fast = sm->set.sql_fast;
+	if (sql_fast_changed && sm->sql_mute) {
+		sm->sql_mute = false;
+		outputs(sm);
+	}
 	apply_tot(sm);
 #if CONFIG_DMR_ROAMING
 	roam_cfg_t rc;
@@ -8564,6 +8578,7 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
 	sm->base_squelch = RADIO_SQUELCH_DEFAULT;
 	sm->view.squelch = RADIO_SQUELCH_DEFAULT;
 	settings_to_radio(&st, &sm->set);	// as saved (docs/spec/settings-store.md 3)
+	sm->view.sql_fast = sm->set.sql_fast;
 #if CONFIG_DMR
 	sm->dmr_killed = (st.t3_kill & SETTINGS_T3_KILLED) != 0;	// a kill holds in a build without trunking too
 	sm->view.dmr.killed = sm->dmr_killed;
@@ -10182,14 +10197,14 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	outputs(sm);
 }
 
-// A carrier that goes takes the noise far over the close line in one reading, so between polls that reading cuts the
-// speaker (radio-features.md 3.5). The poll owns everything else: the state, close_count, the holds, the idle tone and
-// the LEDs, and it clears sql_mute, so a reading taken here during a voice peak costs audio until then and no more.
-// Narrow on purpose: a plain FM reception with a squelch level, nothing else claiming the receiver
+// Between polls, the carrier mode cuts only when signal strength corroborates the carrier loss. Aggressive mode also
+// acts on a raw tone loss or noise reading for comparison. The poll owns the state, holds, tone debounce and LEDs,
+// and clears sql_mute before it decides. This runs only for plain FM reception with a squelch level.
 void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 {
 	(void)now_ms;
-	if (sm->view.state != RS_RX || sm->sql_mute || sm->view.monitor || sm->view.squelch == 0 ||
+	if (sm->set.sql_fast == RADIO_SQL_FAST_OFF || sm->view.state != RS_RX || sm->sql_mute || sm->view.monitor ||
+	    sm->view.squelch == 0 ||
 	    sm->view.ch.mode != RADIO_MODE_FM || sm->view.am || sm->view.bcast || sm->hotspot ||
 	    parked(&sm->view.ch) || BENCH_HELD(sm)) {
 		return;
@@ -10212,33 +10227,18 @@ void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 	radio_status_t st;
 	board.radio->status(&st);
 	bool held = sm->sql_rssi != INT16_MAX;	// the strength the squelch held at, for the reading that needs it
-	// The RX tone gone: the other station's turn-off, which comes before its carrier drops. No test on the carrier,
-	// so a fade or a decoder that drops out for a reading costs the audio until the next poll, which is the price
-	// of catching every turn-off there is
 	bool tone_off = !st.tone_ok && sm->view.tone_ok && tone_needed(sm);
 	uint8_t close_line = radio_sm_squelch_open_below(sm->view.squelch) + RADIO_SQL_HYST_DB;
 	// The strength on its own, or the pair: noise over the close line with the strength a little under it too
 	bool rssi_gone = held && (st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_RSSI_DB ||
 				  (st.noise >= close_line && st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_PAIR_DB));
 	bool noisy = st.noise >= close_line + RADIO_SQL_FAST_CLOSE_DB;
-	if (!tone_off && !rssi_gone && !noisy) {
+	bool aggressive = sm->set.sql_fast == RADIO_SQL_FAST_AGGRESSIVE;
+	if (!rssi_gone && !(aggressive && (tone_off || noisy))) {
 		return;
-	}
-	// Counted by what the reading says happened (debuglink.md 3.1): the tone's turn-off with the carrier still
-	// there is the only cut that beats the noise, the same turn-off alongside a carrier reading is a decoder that
-	// released too late, and a carrier reading on its own is one that had not released at all
-	if (!rssi_gone && !noisy) {
-		sm->view.sql_fast_tone++;
-	} else if (tone_off) {
-		sm->view.sql_fast_late++;
-	} else if (rssi_gone) {
-		sm->view.sql_fast_rssi++;
-	} else {
-		sm->view.sql_fast_noise++;
 	}
 	sm->sql_mute = true;
 	outputs(sm);
-	changed(sm);
 }
 
 #if CONFIG_SFR

@@ -479,6 +479,16 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
 		return DL_ST_UNAVAILABLE;
 #endif
 	}
+	case DL_OP_SQL_FAST: {
+		if (len < 1 || a[0] >= RADIO_SQL_FAST_COUNT) {
+			return DL_ST_BAD_ARG;
+		}
+		radio_settings_t s;
+		radio_get_settings(&s);
+		s.sql_fast = a[0];
+		radio_set_settings(&s);
+		return DL_ST_OK;
+	}
 	case DL_OP_VFO_SFR:
 		// u8: the VFO's SFR role as a channel's SFR byte A (sfr.h; role bits 0 = none). The radio core refuses it
 		// outside the VFO; dmr.sfr_role shows what it took

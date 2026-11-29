@@ -205,7 +205,7 @@ static void test_air_policy(void)
 					      DL_OP_VOICE_TEST,
 					      DL_OP_TONE_BURST, DL_OP_ROAM, DL_OP_DMR_FIELDS, DL_OP_VFO_COPY, DL_OP_DTMF, DL_OP_TX_DRIVE,
 					      DL_OP_PA_KEYUP, DL_OP_VFO_SFR, DL_OP_PA_SWEEP, DL_OP_PA_KEYRUN, DL_OP_P25,
-					      DL_OP_NXDN };
+					      DL_OP_NXDN, DL_OP_SQL_FAST };
 	for (unsigned i = 0; i < sizeof detour_ops; i++) {
 		uint8_t p[2] = { detour_ops[i], 0 };
 		CHECK(!dl_dmrip_air_allowed(DL_CMD_RADIO, p, 2), "RADIO op %u not directly", detour_ops[i]);
@@ -266,7 +266,7 @@ static void test_items(void)
 	}
 	// What it cannot undo, or what hands the radio over: refused
 	static const uint8_t bad_ops[] = { 0, 13, 14, 19, 20, 21, 23, 25, 26, 27, 28, 29, 30, 33, 34, 35, 36, 37, 38,
-					   39, 40, 41, 44, 255 };
+					   39, 40, 41, DL_OP_SQL_FAST, 255 };
 	for (unsigned i = 0; i < sizeof(bad_ops); i++) {
 		uint8_t p[4] = { bad_ops[i], 0, 0, 0 };
 		CHECK(!dl_detour_item_allowed(DL_CMD_RADIO, p, sizeof(p)), "RADIO op %u refused", bad_ops[i]);

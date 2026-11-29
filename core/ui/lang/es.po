@@ -3783,6 +3783,16 @@ msgid "Channel"
 msgstr "Canal"
 
 #: core/ui/ui_menus.c
+msgctxt "SQL_FAST_VALUE_CARRIER"
+msgid "Carrier"
+msgstr "Portadora"
+
+#: core/ui/ui_menus.c
+msgctxt "SQL_FAST_VALUE_AGGRESSIVE"
+msgid "Aggressive"
+msgstr "Agresivo"
+
+#: core/ui/ui_menus.c
 msgctxt "SET_VALUE_MSGFMT_AUTOMATIC"
 msgid "Automatic"
 msgstr "Automático"
@@ -4001,6 +4011,11 @@ msgstr "Tiempo límite TX"
 msgctxt "SET_LABEL_DEFAULT_SQUELCH"
 msgid "Default squelch"
 msgstr "Squelch predet."
+
+#: core/ui/ui_menus.c
+msgctxt "SET_LABEL_FAST_SQUELCH"
+msgid "Fast squelch"
+msgstr "Squelch rápido"
 
 #: core/ui/ui_menus.c
 msgctxt "SET_LABEL_VFO_STEP"

@@ -135,6 +135,7 @@ typedef struct {
 	uint8_t sfr_cwid;	// our SFR repeater's CW ID interval: 0 off, 1 5 min, 2 10, 3 15, 4 30 (CONFIG_SFR_CWID)
 	// Broadcast FM (CONFIG_BCAST_FM)
 	uint8_t bcast_step;	// the VFO's automatic step there: RADIO_BCAST_STEP_200_ODD or RADIO_BCAST_STEP_100
+	uint8_t sql_fast;	// radio_sql_fast_t: the between-poll FM speaker cut
 } radio_settings_t;
 
 // radio_settings_t.bcast_step: 200 kHz between the odd tenths (88.1, 88.3 MHz: the broadcast channels of the
@@ -149,6 +150,15 @@ typedef struct {
 #define RADIO_DUAL_DELAY_MAX_MS	10000u
 
 typedef enum { RADIO_BATT_OK, RADIO_BATT_LOW, RADIO_BATT_CRITICAL } radio_batt_t;	// = batt_level_t
+
+// The between-poll FM speaker cut (radio-features.md 3.5). Carrier mode requires signal-strength evidence;
+// aggressive mode also acts on a raw tone loss or noise reading.
+typedef enum {
+	RADIO_SQL_FAST_OFF,
+	RADIO_SQL_FAST_CARRIER,
+	RADIO_SQL_FAST_AGGRESSIVE,
+	RADIO_SQL_FAST_COUNT,
+} radio_sql_fast_t;
 
 // DTMF (radio-features.md 3.7)
 #define RADIO_DTMF_MIN_MS	100	// shortest tone: a quick tap still decodes
@@ -485,12 +495,7 @@ typedef struct {
 	uint8_t noise;
 	uint8_t sql_close;	// polls over the close line the squelch's last close took (1 or 2 as a carrier goes, more
 				// after a voice peak hold); 0 none yet
-	// Speakers cut between polls, by the reading that did it (radio_sm_sql_fast, radio-features.md 3.5): the RX
-	// tone's turn-off, the strength collapsing, the noise line. The tone's is the one that beats the carrier drop
-	uint16_t sql_fast_tone;
-	uint16_t sql_fast_late;		// the tone's turn-off alongside a carrier reading: the decoder released too late
-	uint16_t sql_fast_rssi;
-	uint16_t sql_fast_noise;
+	uint8_t sql_fast;	// radio_sql_fast_t: the between-poll FM speaker cut
 	uint32_t tx_elapsed_ms;	// time in TX, while RS_TX
 	bool tx_auto;		// that TX is the radio's own, not the user's: a data list (ARS, an ACK), a roaming probe, an
 				// APRS beacon. It doesn't light the screen (radio_view_wakes)
