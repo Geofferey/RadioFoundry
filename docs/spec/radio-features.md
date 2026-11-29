@@ -293,8 +293,9 @@ rather than show "VOX on" for a VOX that never keys.
 
 ### 3.5 Squelch tail elimination
 
-No reverse burst or tone-loss signal from the other station is acted on yet; closing early on CTCSS loss conflicts
-with the tone debounce (8 polls) that keeps fades from chopping audio.
+The fast speaker cut below acts on the RX tone or code going away. The debounced tone state still controls whether
+the squelch closes, so a false decoder drop can cost audio only until a poll and fast step see the tone again. There
+is no separate reverse-burst phase detector.
 
 The noise squelch shortens the tail itself. It closes after `RADIO_SQL_CLOSE_POLLS` (2) polls over the close line
 (open threshold + `RADIO_SQL_HYST_DB`), 50 ms, but after one poll when the noise is `RADIO_SQL_FAST_CLOSE_DB` (12 dB)
@@ -321,7 +322,7 @@ Squelch level 0 (always open) and the APRS hold (`RADIO_SQL_CLOSE_POLLS_APRS`) k
 (BK4819 receiver) the tail at the speaker went from 55 ms to 15-35 ms in three calls (measured,
 `test_fm_rx_speaker`); what is left is the poll and the chip's noise reading lag.
 
-`radio_sm_sql_fast()` takes the poll out of that. The radio task calls it every `RADIO_SQL_FAST_MS` (5 ms) between
+`radio_sm_sql_fast()` takes the poll out of that. The radio task calls it every `RADIO_SQL_FAST_MS` (2 ms) between
 polls and cuts the speaker there (`sql_mute`, read by `outputs()`) on any of three readings, each a comparison on the
 status it reads anyway:
 
@@ -338,10 +339,11 @@ own, a decoder that had not released at all. The last three are the overs whose 
 
 Nothing else happens there: the state, `close_count`, the holds, the idle tone and the LEDs are the
 poll's, and the poll clears `sql_mute` before it decides, so a reading taken during a voice peak costs the audio until
-the next poll and no more. It runs only for a plain FM reception with a squelch level: not with the monitor on, level
-0, AM, broadcast, a parked channel, the hotspot, the bench, or an APRS job or listen (`RADIO_SQL_CLOSE_POLLS_APRS`
-has its own timing). The status read is the board's, so it costs one more reading every 5 ms while the squelch is
-open.
+the next poll and no more. When both steps are due on one task pass, the poll runs first and the fast step can cut
+the speaker from the new reading. It runs only for a plain FM reception with a squelch level: not with the monitor
+on, level 0, AM, broadcast, a parked channel, the hotspot, the bench, or an APRS job or listen
+(`RADIO_SQL_CLOSE_POLLS_APRS` has its own timing). The status read is the board's, so it costs one more reading every
+2 ms while the squelch is open.
 
 ### 3.6 Mic gain
 

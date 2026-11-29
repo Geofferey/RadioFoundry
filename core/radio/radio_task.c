@@ -330,13 +330,6 @@ static void radio_task(void *arg)
 		#if CONFIG_SATELLITE_TLE
 		satellite_run(hal_millis());
 		#endif
-		if ((int32_t)(now - next_fast) >= 0) {
-			radio_sm_sql_fast(&sm, hal_millis());	// the FM squelch tail, between polls
-			next_fast += fast_period;
-			if ((int32_t)(now - next_fast) >= 0) {	// fell behind: don't try to catch up
-				next_fast = now + fast_period;
-			}
-		}
 		if ((int32_t)(now - next_poll) >= 0) {
 			radio_sm_poll(&sm, hal_millis());
 #if CONFIG_HOTSPOT
@@ -345,6 +338,13 @@ static void radio_task(void *arg)
 			next_poll += period;
 			if ((int32_t)(now - next_poll) >= 0) {	// fell behind: don't try to catch up
 				next_poll = now + period;
+			}
+		}
+		if ((int32_t)(now - next_fast) >= 0) {
+			radio_sm_sql_fast(&sm, hal_millis());	// the FM squelch tail, after a poll due on the same pass
+			next_fast += fast_period;
+			if ((int32_t)(now - next_fast) >= 0) {	// fell behind: don't try to catch up
+				next_fast = now + fast_period;
 			}
 		}
 		publish();

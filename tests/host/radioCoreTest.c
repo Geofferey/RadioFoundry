@@ -1408,7 +1408,9 @@ static void test_squelch_fast_tone_off(void)
 	CHECK(!hw.audio && sm.view.state == RS_RX && sm.view.tone_ok);
 	poll_for(RADIO_POLL_MS);		// the debounce still has the tone: the speaker comes back
 	CHECK(sm.view.state == RS_RX && hw.audio && sm.view.tone_ok);
-	// The tone gone for the whole debounce closes the squelch, as it did
+	radio_sm_sql_fast(&sm, now);		// the fast step after a poll due on the same task pass cuts it again
+	CHECK(sm.view.state == RS_RX && !hw.audio && sm.view.tone_ok);
+	// The tone gone for the whole debounce closes the squelch
 	poll_for(RADIO_POLL_MS * RADIO_TONE_OFF_POLLS);
 	CHECK(!sm.view.tone_ok && sm.view.state == RS_IDLE && !hw.audio);
 
