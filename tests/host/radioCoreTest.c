@@ -1393,14 +1393,17 @@ static void test_squelch_fast_tone_off(void)
 	poll_for(RADIO_POLL_MS * RADIO_TONE_OFF_POLLS);
 	CHECK(!sm.view.tone_ok && sm.view.state == RS_IDLE && !hw.audio);
 
-	// A fade takes the strength down with the tone: left to the debounce, nothing cut between polls
+	// No test on the carrier: a fade that takes the tone with it cuts too, and costs the audio until the poll
 	rx_signal(thr - 10, true);
 	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
 	CHECK(sm.view.state == RS_RX && hw.audio);
 	hw.st.tone_ok = false;
-	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_TONE_RSSI_DB - 1);
+	hw.st.rssi_dbm = -95;
 	radio_sm_sql_fast(&sm, now);
-	CHECK(hw.audio);
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	rx_signal(thr - 10, true);		// the tone back: the poll plays again
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
 }
 
 static void test_squelch_voice_peak(void)

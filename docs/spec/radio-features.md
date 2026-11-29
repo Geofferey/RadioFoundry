@@ -329,11 +329,12 @@ status it reads anyway:
 |---|---|
 | noise `RADIO_SQL_FAST_CLOSE_DB` over the close line | the carrier went, as the poll's own fast close sees it |
 | strength `RADIO_SQL_FAST_RSSI_DB` under `sql_rssi` | the carrier went, from the chip's other register, past any averaging in its noise indicator. A voice peak never moves it |
-| the RX tone gone, strength within `RADIO_SQL_FAST_TONE_RSSI_DB` of `sql_rssi`, carrier `RADIO_SQL_PEAK_FLOOR_DB` over the floor | the other station's CTCSS or DCS turn-off, which comes before its carrier drops: the speaker is cut before there is any noise. A fade takes the strength down with the tone and is left to `RADIO_TONE_OFF_POLLS` |
+| the RX tone gone, whatever the carrier reads | the other station's CTCSS or DCS turn-off, which comes before its carrier drops: the speaker is cut before there is any noise. A fade, or a decoder that drops out for a reading, cuts too and costs the audio until the next poll |
 
-The view counts each cut by its reading (`sql_fast_tone`, `sql_fast_rssi`, `sql_fast_noise`; the debug link's
-`sql_fast.*`). The carrier's own readings are counted first, so `sql_fast_tone` counts only the cuts that came before
-the carrier drop: a tone decoder that unlocks after it lands in one of the other two, and the tail is heard.
+The view counts each cut by what its reading says happened (the debug link's `sql_fast.*`): `sql_fast_tone` the
+turn-off with the carrier still there, the only cut that beats the noise; `sql_fast_late` the same turn-off alongside
+a carrier reading, a decoder that released too late; `sql_fast_rssi` and `sql_fast_noise` a carrier reading on its
+own, a decoder that had not released at all. The last three are the overs whose tail is heard.
 
 Nothing else happens there: the state, `close_count`, the holds, the idle tone and the LEDs are the
 poll's, and the poll clears `sql_mute` before it decides, so a reading taken during a voice peak costs the audio until

@@ -488,6 +488,7 @@ typedef struct {
 	// Speakers cut between polls, by the reading that did it (radio_sm_sql_fast, radio-features.md 3.5): the RX
 	// tone's turn-off, the strength collapsing, the noise line. The tone's is the one that beats the carrier drop
 	uint16_t sql_fast_tone;
+	uint16_t sql_fast_late;		// the tone's turn-off alongside a carrier reading: the decoder released too late
 	uint16_t sql_fast_rssi;
 	uint16_t sql_fast_noise;
 	uint32_t tx_elapsed_ms;	// time in TX, while RS_TX

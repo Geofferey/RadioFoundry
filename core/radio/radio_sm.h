@@ -63,11 +63,10 @@
 // one; a strength this far under what the squelch held at (sql_rssi) is the second, from the chip's other register
 // and past any averaging in its noise indicator, and a voice peak never moves it
 #define RADIO_SQL_FAST_RSSI_DB	20
-// The third: the RX tone gone while the strength is still within this of sql_rssi, on a carrier
-// RADIO_SQL_PEAK_FLOOR_DB over the floor. That is the other station ending its over (a CTCSS turn-off or reverse
-// burst), which comes before its carrier drops, so the speaker is cut before there is any noise to hear. A fade
-// takes the strength down with the tone and is left to the poll's debounce (RADIO_TONE_OFF_POLLS)
-#define RADIO_SQL_FAST_TONE_RSSI_DB	10
+// The third is the RX tone going, with nothing asked of the carrier: that is the other station ending its over (a
+// CTCSS or DCS turn-off), which comes before its carrier drops, so the speaker is cut before there is any noise to
+// hear. A fade, or a decoder that drops out for a reading, cuts too and costs the audio until the next poll, which
+// is the price of catching every turn-off there is
 // A voice peak: on a 12.5 kHz channel, speech above about 2 kHz (fricatives) raises the noise reading over the close
 // line for 100-300 ms, past the fast close line when the sender deviates wide, while the carrier stays as strong as it
 // was (#906). Noise over the line with the signal strength within RADIO_SQL_PEAK_RSSI_DB of the last poll the squelch

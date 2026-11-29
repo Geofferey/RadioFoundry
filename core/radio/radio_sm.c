@@ -10211,24 +10211,27 @@ void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 #endif
 	radio_status_t st;
 	board.radio->status(&st);
-	bool held = sm->sql_rssi != INT16_MAX;	// the strength the squelch held at, for the two readings that need it
-	// The RX tone gone with the carrier still there: the other station's turn-off, ahead of its own carrier drop
-	bool tone_off = held && !st.tone_ok && sm->view.tone_ok && tone_needed(sm) &&
-			st.rssi_dbm + RADIO_SQL_FAST_TONE_RSSI_DB >= sm->sql_rssi &&
-			(int32_t)sm->sql_rssi >= (int32_t)sm->sql_floor + RADIO_SQL_PEAK_FLOOR_DB;
+	bool held = sm->sql_rssi != INT16_MAX;	// the strength the squelch held at, for the reading that needs it
+	// The RX tone gone: the other station's turn-off, which comes before its carrier drops. No test on the carrier,
+	// so a fade or a decoder that drops out for a reading costs the audio until the next poll, which is the price
+	// of catching every turn-off there is
+	bool tone_off = !st.tone_ok && sm->view.tone_ok && tone_needed(sm);
 	bool rssi_gone = held && st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_RSSI_DB;
 	bool noisy = st.noise >= radio_sm_squelch_open_below(sm->view.squelch) + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB;
 	if (!tone_off && !rssi_gone && !noisy) {
 		return;
 	}
-	// The carrier's own readings are counted first, so sql_fast_tone counts only the cuts that beat the carrier
-	// drop: a tone decoder that unlocks after it lands in one of the other two (debuglink.md 3.1)
-	if (rssi_gone) {
-		sm->view.sql_fast_rssi++;
-	} else if (noisy) {
-		sm->view.sql_fast_noise++;
-	} else {
+	// Counted by what the reading says happened (debuglink.md 3.1): the tone's turn-off with the carrier still
+	// there is the only cut that beats the noise, the same turn-off alongside a carrier reading is a decoder that
+	// released too late, and a carrier reading on its own is one that had not released at all
+	if (!rssi_gone && !noisy) {
 		sm->view.sql_fast_tone++;
+	} else if (tone_off) {
+		sm->view.sql_fast_late++;
+	} else if (rssi_gone) {
+		sm->view.sql_fast_rssi++;
+	} else {
+		sm->view.sql_fast_noise++;
 	}
 	sm->sql_mute = true;
 	outputs(sm);

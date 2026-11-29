@@ -156,8 +156,8 @@ static void core_section(const radio_view_t *v, dl_text_t *t)
 	dl_text(t, "temporary=%u\ntemp=0x%02x\n", v->temporary, v->temp);
 	dl_text(t, "squelch=%u\nmonitor=%u\ntone_ok=%u\n", v->squelch, v->monitor, v->tone_ok);
 	dl_text(t, "rssi_dbm=%d\nnoise=%u\nsql_close=%u\n", v->rssi_dbm, v->noise, v->sql_close);
-	dl_text(t, "sql_fast.tone=%u\nsql_fast.rssi=%u\nsql_fast.noise=%u\n", v->sql_fast_tone, v->sql_fast_rssi,
-		v->sql_fast_noise);
+	dl_text(t, "sql_fast.tone=%u\nsql_fast.late=%u\nsql_fast.rssi=%u\nsql_fast.noise=%u\n", v->sql_fast_tone,
+		v->sql_fast_late, v->sql_fast_rssi, v->sql_fast_noise);
 	dl_text(t, "tx_elapsed_ms=%u\ntot_s=%u\n", (unsigned)v->tx_elapsed_ms, v->tot_s);
 	dl_text(t, "last_rx_ms=%u\nlast_tx_ms=%u\ntx_auto=%u\nwakes=%u\n", (unsigned)v->last_rx_ms,
 		(unsigned)v->last_tx_ms, v->tx_auto, radio_view_wakes(v));
