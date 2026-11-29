@@ -1337,6 +1337,25 @@ static void test_squelch_fast_mute(void)
 	poll_for(RADIO_POLL_MS);
 	CHECK(sm.view.state == RS_RX && hw.audio);
 
+	// Noise over the close line with the strength a little under it: the pair, sure sooner than either alone
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio && sm.sql_rssi == -80);
+	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB);	// short of the fast close line
+	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_PAIR_DB);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	// A voice peak is the same noise with the carrier where it was: nothing cut
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB);
+	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_PEAK_RSSI_DB);
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio);
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS);
+
 	// The strength collapses with the noise reading still under the line (a chip that averages its noise): cut
 	rx_signal(thr - 10, true);
 	poll_for(RADIO_POLL_MS);

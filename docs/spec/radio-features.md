@@ -328,7 +328,7 @@ status it reads anyway:
 | Reading | What it is |
 |---|---|
 | noise `RADIO_SQL_FAST_CLOSE_DB` over the close line | the carrier went, as the poll's own fast close sees it |
-| strength `RADIO_SQL_FAST_RSSI_DB` under `sql_rssi` | the carrier went, from the chip's other register, past any averaging in its noise indicator. A voice peak never moves it |
+| strength `RADIO_SQL_FAST_RSSI_DB` under `sql_rssi`, or noise over the close line with the strength `RADIO_SQL_FAST_PAIR_DB` under it | the carrier went, from the chip's other register, past any averaging in its noise indicator. A voice peak never moves it, so the pair is sure sooner than either reading alone |
 | the RX tone gone, whatever the carrier reads | the other station's CTCSS or DCS turn-off, which comes before its carrier drops: the speaker is cut before there is any noise. A fade, or a decoder that drops out for a reading, cuts too and costs the audio until the next poll |
 
 The view counts each cut by what its reading says happened (the debug link's `sql_fast.*`): `sql_fast_tone` the

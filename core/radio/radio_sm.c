@@ -10216,8 +10216,11 @@ void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 	// so a fade or a decoder that drops out for a reading costs the audio until the next poll, which is the price
 	// of catching every turn-off there is
 	bool tone_off = !st.tone_ok && sm->view.tone_ok && tone_needed(sm);
-	bool rssi_gone = held && st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_RSSI_DB;
-	bool noisy = st.noise >= radio_sm_squelch_open_below(sm->view.squelch) + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB;
+	uint8_t close_line = radio_sm_squelch_open_below(sm->view.squelch) + RADIO_SQL_HYST_DB;
+	// The strength on its own, or the pair: noise over the close line with the strength a little under it too
+	bool rssi_gone = held && (st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_RSSI_DB ||
+				  (st.noise >= close_line && st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_PAIR_DB));
+	bool noisy = st.noise >= close_line + RADIO_SQL_FAST_CLOSE_DB;
 	if (!tone_off && !rssi_gone && !noisy) {
 		return;
 	}
