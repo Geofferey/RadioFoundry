@@ -691,12 +691,12 @@ static bool tx_dtmf(char digit)
 }
 #endif
 
-static void status(radio_status_t *st)
+static void status_read(radio_status_t *st, bool fast)
 {
 	uint16_t r67 = fd6818_read(&fd, FD_REG_RSSI);
 	uint16_t r65 = fd6818_read(&fd, FD_REG_NOISE);
 	fd6818_tone_t tone = fd_tone(rx_tone.type);
-	uint16_t r0c = mode == RADIO_MODE_FM && tone != FD6818_TONE_NONE ?
+	uint16_t r0c = mode == RADIO_MODE_FM && (fast || tone != FD6818_TONE_NONE) ?
 			fd6818_read(&fd, FD6818_REG_CSS_STATUS) : 0;
 	last_rssi_raw = fd6818_rssi_raw(r67);
 	last_noise_raw = r65 & 0xFFu;
@@ -705,9 +705,19 @@ static void status(radio_status_t *st)
 #if CONFIG_AM_RX
 	(void)fd6818_am_status(&fd, r65, r67, &st->rssi_dbm, &st->noise);	// AM: its own level and squelch value
 #endif
-	st->carrier = false;
+	st->carrier = fast && (r0c & FD6818_CSS_SQUELCH) != 0;
 	st->tone_ok = mode != RADIO_MODE_FM || fd6818_tone_found(r0c, tone);
 	st->tone_tail = mode == RADIO_MODE_FM && fd6818_tone_tail_found(r0c, tone);
+}
+
+static void status(radio_status_t *st)
+{
+	status_read(st, false);
+}
+
+static void status_fast(radio_status_t *st)
+{
+	status_read(st, true);
 }
 
 // The speaker hears one of two sources (PTB15, checked on the radio): 1 = the FD6818's audio output directly (FM
@@ -957,6 +967,7 @@ const hal_radio_t dm32_radio = {
 	.rx_am = rx_am,
 #endif
 	.status = status,
+	.status_fast = status_fast,
 	.audio = audio,
 	.speaker_mute = speaker_mute,
 	.speaker_mute_fast_only = true,

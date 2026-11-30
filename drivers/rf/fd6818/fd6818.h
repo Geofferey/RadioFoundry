@@ -85,6 +85,7 @@ typedef struct {
 #define FD6818_REG_CTCSS_FREQ	0x07
 #define FD6818_REG_DCS_CODE	0x08	// DCS word, low then high 12 bits (bit 15 marks the high half)
 #define FD6818_REG_CSS_STATUS	0x0C	// b10 CTCSS0, b11 CTCSS1 tail, b14 DCS normal, b15 DCS inverted; b9 synthesizer locked
+#define FD6818_CSS_SQUELCH	0x0002u	// b1 the chip's own squelch state (measured with its RSSI/noise thresholds)
 #define FD6818_CSS_PLL_LOCK	0x0200u
 #define FD6818_REG_BAND_A	0x1A
 #define FD6818_REG_STATE	0x30
@@ -139,8 +140,8 @@ bool fd6818_band_words(uint32_t freq_10hz, uint16_t *r1a, uint16_t *r40);
 // hardware-dm32.md 16 #3)
 // Whether a 0x0C reading shows the tone the receiver was set up for (none: always true)
 bool fd6818_tone_found(uint16_t r0c, fd6818_tone_t type);
-// Whether a 0x0C reading shows the second CTCSS frequency configured as the turn-off signal. The chip does not
-// decode CTCSS phase reversal
+// Whether a 0x0C reading shows the second CTCSS frequency configured as the turn-off signal: 55 Hz after CTCSS or
+// the 134.4 Hz steady tone after DCS. The chip does not decode CTCSS phase reversal
 bool fd6818_tone_tail_found(uint16_t r0c, fd6818_tone_t type);
 // RSSI raw value from reg 0x67 (bits 8:0, halved: 1 dB steps)
 static inline uint16_t fd6818_rssi_raw(uint16_t r67) { return (uint16_t)((r67 & 0x1FFu) >> 1); }

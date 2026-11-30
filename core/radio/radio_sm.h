@@ -351,6 +351,7 @@ typedef struct {
 	uint32_t tx_start_ms;
 	uint8_t close_count;		// polls in a row above the close threshold
 	bool sql_mute;			// radio_sm_sql_fast cut the speaker between polls; the next poll decides again
+	bool sql_chip_carrier;		// the receiver's own carrier indicator was asserted during this reception
 	uint8_t tone_count;		// polls in a row disagreeing with view.tone_ok (debounce)
 	int16_t rssi_published;
 	int16_t sql_rssi;		// the signal strength on the last poll the squelch held (close_need)

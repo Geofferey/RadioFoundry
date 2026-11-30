@@ -73,7 +73,7 @@ static struct {
 	bool rx_since_tx;	// an rx() since the last tx(): a retune ends a DMR keying (the boards disarm in rx())
 	bool audio;
 	bool speaker_muted;
-	int output_seq, audio_off_seq, mute_on_seq, mute_calls;
+	int output_seq, audio_off_seq, mute_on_seq, green_off_seq, mute_calls;
 	bool led[2];
 	radio_status_t st;
 } hw;
@@ -179,12 +179,18 @@ static bool (*direct_q)(void);	// hal_radio_t.dmr_direct_query: what the board a
 static void r_dmr_direct_query(bool (*q)(void)) { direct_q = q; }
 static int direct_now(void) { return direct_q != NULL ? direct_q() : -1; }	// the board's answer at a burst now
 static hal_radio_t fake_radio = { .init = r_init, .set_mode = r_set_mode, .rx = r_rx, .tx = r_tx, .tx_off = r_tx_off,
-					.status = r_status, .audio = r_audio, .tx_tone = r_tx_tone,
+					.status = r_status, .status_fast = r_status, .audio = r_audio, .tx_tone = r_tx_tone,
 					.tx_tone_key = r_tx_tone_key, .tx_dtmf = r_tx_dtmf, .ref_trim = r_ref_trim,
 					.dmr_direct_query = r_dmr_direct_query };
 
 // (fake_radio.volume is set by test_soft_volume only)
-static void p_led(uint8_t which, bool on) { hw.led[which] = on; }
+static void p_led(uint8_t which, bool on)
+{
+	hw.led[which] = on;
+	if (which == LED_GREEN && !on) {
+		hw.green_off_seq = ++hw.output_seq;
+	}
+}
 
 static bool ptt_stuck;
 static bool p_ptt_stuck(void) { return ptt_stuck; }
@@ -1329,6 +1335,20 @@ static void test_squelch_fast_mute(void)
 	rx_signal(thr - 10, true);
 	poll_for(RADIO_POLL_MS);
 	CHECK(sm.view.state == RS_RX && hw.audio && radio_sm_sql_fast_active(&sm));
+	// A chip carrier indicator is trusted only after this reception has asserted it. Its falling edge cuts without
+	// waiting for the strength or noise readings to move.
+	hw.st.carrier = false;
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio);
+	hw.st.carrier = true;
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio && sm.sql_chip_carrier);
+	hw.st.carrier = false;
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio);
+	hw.st.carrier = true;
 	// The carrier goes between polls: the speaker is cut there, the state waits for the poll
 	rx_signal(gone, true);
 	hw.st.rssi_dbm = -125;
@@ -1461,6 +1481,23 @@ static void test_squelch_fast_tone_off(void)
 	radio_sm_set_settings(&sm, &set, now);
 	CHECK(hw.audio && !sm.sql_mute && sm.view.sql_fast == RADIO_SQL_FAST_CARRIER);
 
+	// A normal close in an enabled mode prepares the quiet path before closing receive audio and then the green LED.
+	// The next idle poll releases the temporary quiet state.
+	fake_radio.speaker_mute = r_speaker_mute;
+	fake_radio.speaker_mute_fast_only = true;
+	hw.output_seq = hw.audio_off_seq = hw.mute_on_seq = hw.green_off_seq = 0;
+	hw.mute_calls = 0;
+	rx_signal((uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB), true);
+	hw.st.rssi_dbm = -125;
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_IDLE && !hw.audio && hw.speaker_muted && sm.sql_mute);
+	CHECK(hw.mute_on_seq > 0 && hw.mute_on_seq < hw.audio_off_seq && hw.audio_off_seq < hw.green_off_seq);
+	poll_for(RADIO_POLL_MS);
+	CHECK(!hw.speaker_muted && !sm.sql_mute);
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
+	CHECK(sm.view.state == RS_RX && hw.audio);
+
 	// Off ignores even a full strength collapse. Its normal poll close goes straight through audio(false), without
 	// the pre-mute used to carry an enabled fast cut into that close.
 	set.sql_fast = RADIO_SQL_FAST_OFF;
@@ -1469,9 +1506,7 @@ static void test_squelch_fast_tone_off(void)
 	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
 	radio_sm_sql_fast(&sm, now);
 	CHECK(hw.audio);
-	fake_radio.speaker_mute = r_speaker_mute;
-	fake_radio.speaker_mute_fast_only = true;
-	hw.output_seq = hw.audio_off_seq = hw.mute_on_seq = 0;
+	hw.output_seq = hw.audio_off_seq = hw.mute_on_seq = hw.green_off_seq = 0;
 	hw.mute_calls = 0;
 	poll_for(RADIO_POLL_MS);
 	CHECK(sm.view.state == RS_IDLE && !hw.audio);

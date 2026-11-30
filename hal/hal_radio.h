@@ -48,6 +48,10 @@ typedef struct {
 	// it (hrc_dmr_tx_end, stm32_hrc_dmr_tx_end). False: nothing done, the core calls tx_off(). NULL = always tx_off()
 	bool (*dmr_tx_end)(void);
 	void (*status)(radio_status_t *st);
+	// Optional status for an enabled fast FM squelch pass while reception is open. A board can include a receiver
+	// indicator that costs another bus read here without adding that read to the normal poll or Fast squelch Off.
+	// NULL uses status().
+	void (*status_fast)(radio_status_t *st);
 	// Speaker path (amp and mute) for received audio
 	void (*audio)(bool on);
 	// Optional: keep the speaker silent while audio() stays on, for a mute that must not stop the FM receive audio

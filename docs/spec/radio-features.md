@@ -307,17 +307,23 @@ Settings > Talk & listen > Fast squelch controls `radio_sm_sql_fast()`. The sele
 | Mode | Between-poll behavior |
 |---|---|
 | Off | The 25 ms squelch poll owns all closing. There is no 2 ms wake, extra status read or pre-mute, so the normal speaker close path is unchanged |
-| Carrier (default) | While an eligible reception is open, every `RADIO_SQL_FAST_MS` (2 ms), cut when strength is at least `RADIO_SQL_FAST_RSSI_DB` (20 dB) below the last held reading, or when noise is over the close line and strength is at least `RADIO_SQL_FAST_PAIR_DB` (1 dB) below it |
-| STE | Cut when the receiver detects the configured sub-audio turn-off signal. On an FD6818, its second CTCSS detector recognizes 55 Hz after CTCSS. On DCS, loss of the code counts before strength falls `RADIO_SQL_STE_CARRIER_DB` (10 dB) below the held carrier, including when noise has started to rise. A DCS loss after that fall does not cause an STE cut |
+| Carrier (default) | While an eligible reception is open, every `RADIO_SQL_FAST_MS` (2 ms), cut when a receiver's own carrier indicator falls after being asserted, when strength is at least `RADIO_SQL_FAST_RSSI_DB` (20 dB) below the last held reading, or when noise is over the close line and strength is at least `RADIO_SQL_FAST_PAIR_DB` (1 dB) below it |
+| STE | Cut when the receiver detects the configured sub-audio turn-off signal. On an FD6818, its second detector recognizes 55 Hz after CTCSS or the steady 134.4 Hz turn-off tone after DCS. On DCS, loss of the code also counts before strength falls `RADIO_SQL_STE_CARRIER_DB` (10 dB) below the held carrier, including when noise has started to rise. A DCS loss after that fall does not cause an STE cut |
 | Aggressive | Carrier mode plus a raw RX tone loss or noise at least `RADIO_SQL_AGGRESSIVE_CLOSE_DB` (10 dB) over the close line. This can cut valid audio when a tone decoder drops out or speech raises the noise reading |
 
 The fast step changes only the speaker mute. The squelch state, tone debounce, voice-peak hold and LEDs remain on the
-poll cadence. The poll clears the fast mute before it decides, and changing the mode clears one already in force.
-When both steps are due on one task pass, the poll runs first. Fast squelch runs only for an ordinary FM reception
-with a nonzero squelch level. Monitor, AM, broadcast, parked channels, hotspot, the air bench and APRS jobs keep their
-own receive timing. The 2 ms task deadline is armed only while that squelch is open, and each deadline adds one
-receiver status read. STE has no
-fast effect on a receiver without a turn-off-signal detector, or on a channel without an RX tone.
+poll cadence. The poll clears the fast mute before it decides. When an enabled mode closes an ordinary FM reception,
+the close arms that mute again before the output pass closes receive audio and then the receive LED. This gives a
+board one quiet-source transition for a fast cut and the following close. Off does not arm the close mute. Changing
+the mode clears a mute already in force. When both steps are due on one task pass, the poll runs first. Fast squelch
+runs only for an ordinary FM reception with a nonzero squelch level. Monitor, AM, broadcast, parked channels, hotspot,
+the air bench and APRS jobs keep their own receive timing. The 2 ms task deadline is armed only while that squelch is
+open, and each deadline adds one receiver status read. STE has no fast effect on a receiver without a turn-off-signal
+detector, or on a channel without an RX tone.
+
+A board can provide `hal_radio_t.status_fast` when reading its carrier indicator costs another receiver-bus access.
+That hook is called only by the enabled fast pass while reception is open. The ordinary poll uses `status`, and Off
+does not call `status_fast`.
 
 ### 3.6 Mic gain
 

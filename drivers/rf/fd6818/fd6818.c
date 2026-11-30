@@ -337,7 +337,8 @@ void fd6818_set_rx_tone(fd6818_t *dev, fd6818_tone_t type, uint16_t value)
 	case FD6818_TONE_DCS:
 	case FD6818_TONE_DCS_INV: {
 		uint32_t word = subaudio_dcs_word(value);
-		fd6818_write(dev, FD6818_REG_CTCSS_FREQ, DCS_RATE_WORD);	// the rate first
+		fd6818_write(dev, FD6818_REG_CTCSS_FREQ, DCS_RATE_WORD);	// the code rate
+		fd6818_write(dev, FD6818_REG_CTCSS_FREQ, CTCSS_WORD_ALT | DCS_RATE_WORD);	// turn-off tone
 		fd6818_write(dev, FD6818_REG_DCS_CODE, (uint16_t)(word & 0xFFFu));
 		fd6818_write(dev, FD6818_REG_DCS_CODE, (uint16_t)(DCS_HIGH_HALF | ((word >> 12) & 0xFFFu)));
 		fd6818_write(dev, FD6818_REG_SUBAUDIO,
@@ -364,7 +365,7 @@ bool fd6818_tone_found(uint16_t r0c, fd6818_tone_t type)
 
 bool fd6818_tone_tail_found(uint16_t r0c, fd6818_tone_t type)
 {
-	return type == FD6818_TONE_CTCSS && (r0c & (1u << 11)) != 0;
+	return type != FD6818_TONE_NONE && (r0c & (1u << 11)) != 0;
 }
 
 bool fd6818_rx_tone_ok(fd6818_t *dev, fd6818_tone_t type)
