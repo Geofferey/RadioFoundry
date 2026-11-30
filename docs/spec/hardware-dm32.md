@@ -770,14 +770,14 @@ Checked on the radio by hand (2026-10-30): 10 ppm moved the carrier 4400 Hz, as 
 | RSSI | 0x67 bits 8:0 | dBm = value / 2 - 160 (FD6818 programming guide; reg 0x2C bits 4:0 hold the external LNA gain the chip takes off) |
 | Noise | 0x65 low byte | Larger = more noise. No signal: 43-63 (UHF 43-51 on most channels, VHF 57-63); strong carrier: 8. The core's squelch levels open below 64 down to 40, so RadioFoundry adds 25 (`fd6818_noise`), or every level opens on noise. Measured on a DM-1801 Pro (measured) |
 | Sub-audio mode | 0x51 | b15 on (receive and transmit), b13 DCS inverted, b12 1 = CTCSS / 0 = DCS, b11 24-bit DCS, b6:0 gain. RadioFoundry: 0x9045 CTCSS, 0x8045 DCS, 0xA045 DCS inverted, 0 off |
-| Tone word | 0x07 | b12:0 = Hz × 20.64888 (88.5 Hz → 0x0723, 100.0 Hz → 0x0811); b13 set selects the second (tail) tone word. DCS uses 0x0AD7 (134.4 Hz, the bit rate) |
+| Tone word | 0x07 | b12:0 = Hz × 20.64888 (88.5 Hz → 0x0723, 100.0 Hz → 0x0811); b13 set selects the second detector used for the CTCSS tail signal, 55 Hz (0x21CE). DCS uses 134.4 Hz (0x0AD7) as its bit rate |
 | DCS code | 0x08 | written twice: the 23-bit word's low 12 bits (b15 = 0), then its high bits with b15 = 1 (023 → 0x0813, 0x8763). The word is the Golay(23,12) code word (`drivers/rf/subaudio`) |
 | CTCSS detect thresholds | 0x52 = 0x028F | b11:6 found, b5:0 lost, in 0.1 Hz. The radio sets b15:13 per band (0x828F-0xE28F); RadioFoundry keeps 0x028F |
 | Tone generator 1 | 0x71 | tone in Hz × 10 (1750 Hz burst) |
-| CSS status | 0x0C | b10 CTCSS detected; b14 DCS normal, b15 DCS inverted. Polled; nothing to clear. The datasheet puts the same results in 0x60 |
+| CSS status | 0x0C | b10 primary CTCSS detected; b11 second/tail CTCSS detected; b14 DCS normal, b15 DCS inverted. Polled; nothing to clear. The datasheet puts the same results in 0x60. The chip does not decode CTCSS phase reversal |
 
 Receive sequences, in the radio's own order. CTCSS: 0x07 = the tone word, 0x07 = 0x21CE, 0x52, then 0x51. DCS: 0x07 =
-0x0AD7 first, the two 0x08 halves, then 0x51. Off: 0x07 = 0x0470, 0x07 = 0x21CE, 0x51 = 0.
+0x0AD7, the two 0x08 halves, then 0x51. Off: 0x07 = 0x0470, 0x07 = 0x21CE, 0x51 = 0.
 
 The C7000 does the FM modulation (two-point, `modem-hrc7000.md`) and makes the TX sub-audio. Receive tones come from
 the FD6818: the speaker switch (PTB15) takes the FD6818's audio away from the C7000's ADC in FM receive, so the C7000's
@@ -1204,10 +1204,10 @@ With no receive tone RadioFoundry writes the CTCSS 0x2E / 0x2F pair.
 | Speaker | codec DAC line out 2 (LINEOUT_CTRL bit 0, `line2out_en`) → speaker source switch GPIO 0x2F → audio PA (enable GPIO 0x35) |
 | Speaker source | 0x2F = 1: the FD6818's AF output (and the C7000's AF input disconnected: PHASE_OUT goes flat); 0x2F = 0: the codec line out, AF into the C7000. 0x2E is driven as its complement outside TX. The amplifier (0x35) goes off before 0x2F changes (measured) |
 | FM RX audio while APRS listens | 0x2F stays 0, so the C7000 hears the FD6818 with the squelch open or shut and copies its FM audio to the CPU (`modem-hrc7000.md` 8.5). An open squelch plays FM through the C7000's FM playback (AUDIO_CONTROL bit 6) and the codec line out (`boards/dm32/radio_dm32.c`, `speaker_source`) (measured) |
-| FM RX audio | the FD6818's AF output (0x47 = 0x0140) through 0x2F = 1 while the squelch is open. The C7000's FM playback (AUDIO_CONTROL bit 6, `fm_play_ctrl`) stays off: with 0x2F = 1 its AF input is disconnected. The C7000's sub-audio decode loses its input while the squelch is open (open question) (measured) |
+| FM RX audio | the FD6818's AF output (0x47 = 0x0140) through 0x2F = 1 while the squelch is open. The C7000's FM playback (AUDIO_CONTROL bit 6, `fm_play_ctrl`) stays off: with 0x2F = 1 its AF input is disconnected. The C7000's sub-audio decode loses its input while the squelch is open (open question) (measured). A fast mute selects the quiet codec source; RF B also closes the FD6818 audio gate. After reception the amplifier stays powered on the quiet source for five seconds |
 | DMR RX audio | CPU writes 160 bytes of decoded 8 kHz PCM to 0x180000A0 per 10 ms and sets AUDIO_CONTROL bit 5; PCM_rd interrupt (vector 59) asks for the next block; clear with INTERP_CLEAR bit 5 |
 | Beeps / prompts | 64 bytes (32 samples, low byte first, 8 kHz) at a time to the prompt FIFO 0x16000980 while AUDIO_CONTROL bit 31 (`ring_full_two`) is 0; enable with AUDIO_CONTROL bit 7 (`ring_play_ctrl`). high byte first sounds distorted (`modem-hrc7000.md` 8.4); not yet heard on this radio |
-| Amplifier users | the amplifier (0x35) is on while any user wants it (`amp()` in `boards/dm32/radio_dm32.c`): 0x01 receive audio (an open squelch), 0x02 speaker PCM (a beep, DMR or P25 voice), 0x04 the broadcast receiver, 0x40 the FM TX tone's sidetone. The debug link's `board.amp_users` ([debuglink.md](debuglink.md) 3.7, the `board` section) shows the bits in hex: 0x00 while nothing plays |
+| Amplifier users | the amplifier (0x35) is on while any user wants it (`amp()` in `boards/dm32/radio_dm32.c`): 0x01 receive audio (an open squelch), 0x02 speaker PCM (a beep, DMR or P25 voice), 0x04 the broadcast receiver, 0x08 the five-second speaker hang, 0x40 the FM TX tone's sidetone. The debug link's `board.amp_users` ([debuglink.md](debuglink.md) 3.7, the `board` section) shows the bits in hex; 0x08 alone is the powered, quiet amplifier |
 
 ### 9.1 Internal audio codec registers (byte registers at 0x160009C0 + offset)
 

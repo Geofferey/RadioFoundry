@@ -60,15 +60,18 @@
 #define RADIO_SQL_FAST_RSSI_DB	20
 // Either reading alone has to wait to be sure: the noise for RADIO_SQL_FAST_CLOSE_DB over the line, the strength for
 // RADIO_SQL_FAST_RSSI_DB. Together they are sure sooner, and only a carrier that goes moves both. Noise merely over
-// the close line with the strength this far under sql_rssi is one: a voice peak leaves the carrier where it was
-// (within RADIO_SQL_PEAK_RSSI_DB), so it cannot read as this pair
-#define RADIO_SQL_FAST_PAIR_DB	6
+// the close line with the strength this far under sql_rssi is one
+#define RADIO_SQL_FAST_PAIR_DB	1
+// Aggressive mode cuts on noise alone at this distance over the close line
+#define RADIO_SQL_AGGRESSIVE_CLOSE_DB	10
+// STE accepts a raw DCS loss only before the held carrier falls by this much
+#define RADIO_SQL_STE_CARRIER_DB	10
 // Aggressive mode additionally cuts on the noise line alone or a raw RX tone loss. Carrier mode excludes both because
 // speech can raise the noise reading and a tone decoder can drop during a valid reception
 // A voice peak: on a 12.5 kHz channel, speech above about 2 kHz (fricatives) raises the noise reading over the close
 // line for 100-300 ms, past the fast close line when the sender deviates wide, while the carrier stays as strong as it
-// was (#906). Noise over the line with the signal strength within RADIO_SQL_PEAK_RSSI_DB of the last poll the squelch
-// held closes only after RADIO_SQL_PEAK_POLLS polls (400 ms: the longest sibilant plus 100 ms; radio-features.md 3.5).
+// was (#906). The poll holds noise over the line when the signal strength stays within RADIO_SQL_PEAK_RSSI_DB of its
+// last held reading; fast Carrier also stays open until the strength crosses RADIO_SQL_FAST_PAIR_DB.
 // Only for a carrier RADIO_SQL_PEAK_FLOOR_DB or more over the receiver's floor (sql_floor, learned on idle polls,
 // rising RADIO_SQL_FLOOR_RISE_POLLS polls a dB): when that carrier goes or fades, its strength falls by more than
 // RADIO_SQL_PEAK_RSSI_DB in the same poll or the next, and the squelch closes as before
@@ -657,8 +660,9 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms);
 void radio_sm_request(radio_sm_t *sm, const radio_req_t *req, uint32_t now_ms);
 // Every RADIO_POLL_MS: status, squelch, audio, LEDs, TX time-out
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms);
-// Between polls, every RADIO_SQL_FAST_MS: cuts the speaker on a reading RADIO_SQL_FAST_CLOSE_DB over the close line,
-// so an FM squelch tail is that long instead of a poll. Nothing else is decided here (radio-features.md 3.5)
+// Between polls in an enabled mode: cuts the speaker when that mode identifies the end of an FM signal. Nothing else
+// is decided here (radio-features.md 3.5)
+bool radio_sm_sql_fast_active(const radio_sm_t *sm);
 void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms);
 
 // Every RADIO_TICK_MS: the DMR call stack (poll, PTT keying, TX done, the DMR view). Nothing without CONFIG_DMR

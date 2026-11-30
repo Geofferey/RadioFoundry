@@ -796,6 +796,7 @@ static void outputs(radio_sm_t *sm)
 #endif
 	bool spk = open && !bcast;
 	bool muted = false;
+	bool on_aprs = false;
 	// Cut between polls (radio_sm_sql_fast): the speaker goes quiet, the receive path stays up. With speaker_mute
 	// that is the board's gentlest cut, which on some boards is the amplifier alone: no gate and no source switch to
 	// click, 20 ms before the squelch itself closes
@@ -804,16 +805,21 @@ static void outputs(radio_sm_t *sm)
 	// APRS > Mute APRS audio: on the APRS frequency the speaker stays silent, the LED and the decoder go on. Monitor
 	// (the squelch held open) still plays it, to listen on purpose. A board with speaker_mute keeps the receive audio
 	// path open for its decoder; otherwise the path closes
-	bool on_aprs = !sm->view.monitor && fm && sm->view.ch.rx_hz == aprs_mute_hz();
+	on_aprs = !sm->view.monitor && fm && sm->view.ch.rx_hz == aprs_mute_hz();
 	muted = spk && on_aprs;
 	quiet = quiet || on_aprs;
 #endif
-	// The board's mute follows the speaker, so it never opens for a moment as the squelch closes: unmuting into a
-	// close would sound the burst the mute between polls took out, and switch the board's mute twice more
-	if (!spk) {
+	// An enabled fast cut stays quiet through the poll that closes the receive path. Off leaves the board's normal
+	// audio close sequence unchanged.
+	if (!spk && sm->set.sql_fast != RADIO_SQL_FAST_OFF) {
 		quiet = true;
 	}
-	if (board.radio->speaker_mute != NULL) {
+	bool use_speaker_mute = board.radio->speaker_mute != NULL &&
+				!(board.radio->speaker_mute_fast_only &&
+				  (on_aprs || sm->set.sql_fast == RADIO_SQL_FAST_OFF));
+	bool release_speaker_mute = !use_speaker_mute && board.radio->speaker_mute != NULL &&
+				    sm->speaker_mute_out > 0;
+	if (use_speaker_mute) {
 		if (sm->speaker_mute_out != (int8_t)quiet) {
 			sm->speaker_mute_out = (int8_t)quiet;
 			board.radio->speaker_mute(quiet);
@@ -825,6 +831,10 @@ static void outputs(radio_sm_t *sm)
 	if (sm->audio_out != (int8_t)spk) {
 		sm->audio_out = (int8_t)spk;
 		board.radio->audio(spk);
+	}
+	if (release_speaker_mute) {
+		sm->speaker_mute_out = 0;
+		board.radio->speaker_mute(false);	// a fallback close happens before the amplifier mute is released
 	}
 	if (rx_open_change && !green) {
 		sm->rx_open_out = 0;
@@ -9917,7 +9927,7 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
 
 void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 {
-	radio_status_t st;
+	radio_status_t st = { 0 };
 	sm->led_now = now_ms;
 	if (sm->led_timed || sm->deny_led || ptt_line_stuck()) {
 		outputs(sm);	// as in radio_sm_tick: some paths below return before their outputs()
@@ -10197,34 +10207,43 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	outputs(sm);
 }
 
-// Between polls, the carrier mode cuts only when signal strength corroborates the carrier loss. Aggressive mode also
-// acts on a raw tone loss or noise reading for comparison. The poll owns the state, holds, tone debounce and LEDs,
-// and clears sql_mute before it decides. This runs only for plain FM reception with a squelch level.
-void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
+// Between polls, carrier mode cuts only when signal strength corroborates the carrier loss. STE mode cuts on the
+// receiver's turn-off-signal detector, or when DCS ends while the held carrier remains. Aggressive mode also cuts on
+// any raw tone loss or noise reading. The poll owns the state, holds, tone debounce and LEDs, and clears sql_mute
+// before it decides. This runs only for plain FM reception with a squelch level.
+bool radio_sm_sql_fast_active(const radio_sm_t *sm)
 {
-	(void)now_ms;
 	if (sm->set.sql_fast == RADIO_SQL_FAST_OFF || sm->view.state != RS_RX || sm->sql_mute || sm->view.monitor ||
 	    sm->view.squelch == 0 ||
 	    sm->view.ch.mode != RADIO_MODE_FM || sm->view.am || sm->view.bcast || sm->hotspot ||
 	    parked(&sm->view.ch) || BENCH_HELD(sm)) {
-		return;
+		return false;
 	}
 #if CONFIG_AIR_RAW
 	if (sm->air_bench) {
-		return;		// the bench has the modem
+		return false;		// the bench has the modem
 	}
 #endif
 #if CONFIG_APRS_AFSK
 	if (sm->aprs_phase != APRS_RF_OFF) {
-		return;		// an APRS job owns the receiver
+		return false;		// an APRS job owns the receiver
 	}
 #endif
 #if CONFIG_APRS_RX
 	if (aprs_rx_listening()) {
-		return;		// the APRS hold has its own timing (RADIO_SQL_CLOSE_POLLS_APRS)
+		return false;		// the APRS hold has its own timing (RADIO_SQL_CLOSE_POLLS_APRS)
 	}
 #endif
-	radio_status_t st;
+	return true;
+}
+
+void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
+{
+	(void)now_ms;
+	if (!radio_sm_sql_fast_active(sm)) {
+		return;
+	}
+	radio_status_t st = { 0 };
 	board.radio->status(&st);
 	bool held = sm->sql_rssi != INT16_MAX;	// the strength the squelch held at, for the reading that needs it
 	bool tone_off = !st.tone_ok && sm->view.tone_ok && tone_needed(sm);
@@ -10232,9 +10251,12 @@ void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 	// The strength on its own, or the pair: noise over the close line with the strength a little under it too
 	bool rssi_gone = held && (st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_RSSI_DB ||
 				  (st.noise >= close_line && st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_PAIR_DB));
-	bool noisy = st.noise >= close_line + RADIO_SQL_FAST_CLOSE_DB;
+	bool noisy = st.noise >= close_line + RADIO_SQL_AGGRESSIVE_CLOSE_DB;
 	bool aggressive = sm->set.sql_fast == RADIO_SQL_FAST_AGGRESSIVE;
-	if (!rssi_gone && !(aggressive && (tone_off || noisy))) {
+	bool ste_mode = sm->set.sql_fast == RADIO_SQL_FAST_STE;
+	bool dcs = sm->view.ch.rx_tone.type == TONE_DCS || sm->view.ch.rx_tone.type == TONE_DCS_INV;
+	bool dcs_tail = dcs && tone_off && held && st.rssi_dbm > sm->sql_rssi - RADIO_SQL_STE_CARRIER_DB;
+	if (!(ste_mode ? st.tone_tail || dcs_tail : rssi_gone || (aggressive && (tone_off || noisy)))) {
 		return;
 	}
 	sm->sql_mute = true;

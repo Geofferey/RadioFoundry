@@ -306,15 +306,18 @@ Settings > Talk & listen > Fast squelch controls `radio_sm_sql_fast()`. The sele
 
 | Mode | Between-poll behavior |
 |---|---|
-| Off | No fast speaker cut. The 25 ms squelch poll owns all closing |
-| Carrier (default) | Every `RADIO_SQL_FAST_MS` (2 ms), cut when strength is at least `RADIO_SQL_FAST_RSSI_DB` (20 dB) below the last held reading, or when noise is over the close line and strength is at least `RADIO_SQL_FAST_PAIR_DB` (6 dB) below it |
-| Aggressive | Carrier mode plus a raw RX tone loss or noise at least `RADIO_SQL_FAST_CLOSE_DB` over the close line. This can cut valid audio when a tone decoder drops out or speech raises the noise reading |
+| Off | The 25 ms squelch poll owns all closing. There is no 2 ms wake, extra status read or pre-mute, so the normal speaker close path is unchanged |
+| Carrier (default) | While an eligible reception is open, every `RADIO_SQL_FAST_MS` (2 ms), cut when strength is at least `RADIO_SQL_FAST_RSSI_DB` (20 dB) below the last held reading, or when noise is over the close line and strength is at least `RADIO_SQL_FAST_PAIR_DB` (1 dB) below it |
+| STE | Cut when the receiver detects the configured sub-audio turn-off signal. On an FD6818, its second CTCSS detector recognizes 55 Hz after CTCSS. On DCS, loss of the code counts before strength falls `RADIO_SQL_STE_CARRIER_DB` (10 dB) below the held carrier, including when noise has started to rise. A DCS loss after that fall does not cause an STE cut |
+| Aggressive | Carrier mode plus a raw RX tone loss or noise at least `RADIO_SQL_AGGRESSIVE_CLOSE_DB` (10 dB) over the close line. This can cut valid audio when a tone decoder drops out or speech raises the noise reading |
 
 The fast step changes only the speaker mute. The squelch state, tone debounce, voice-peak hold and LEDs remain on the
 poll cadence. The poll clears the fast mute before it decides, and changing the mode clears one already in force.
 When both steps are due on one task pass, the poll runs first. Fast squelch runs only for an ordinary FM reception
 with a nonzero squelch level. Monitor, AM, broadcast, parked channels, hotspot, the air bench and APRS jobs keep their
-own receive timing. An enabled mode adds one receiver status read every 2 ms while that squelch is open.
+own receive timing. The 2 ms task deadline is armed only while that squelch is open, and each deadline adds one
+receiver status read. STE has no
+fast effect on a receiver without a turn-off-signal detector, or on a channel without an RX tone.
 
 ### 3.6 Mic gain
 
@@ -475,7 +478,7 @@ the route for four silent blocks after the pattern, and then stops the stream. A
 lead-in. When the DMR or P25 voice stream starts while a beep's own stream runs (the first key-up after power-on or an
 FM channel), the voice stream takes the running stream over; its first block sets the speaker route to what the voice
 stream wants, so a route the beep had on doesn't stay on (and keep the amplifier on) after the beep. A board
-with `speaker_hang_s` (a mobile on a supply; 0 on battery radios) keeps its amplifier powered and
+with `speaker_hang_s` keeps an amplifier whose power edge is audible powered and
 silent (`speaker_warm`) from any key, PTT, reception or beep until that many seconds after the last one, so a key click
 or the DMR talk permit tone plays at once: while it is warm, beeps take the one-block lead-in. If that stream delivers no
 block for 200 ms (8 radio polls), its clock has stopped: the beep stops the stream, gives the speaker route back and

@@ -1860,11 +1860,13 @@ static void test_rx_release_on_retune(void)
 }
 
 // Mute APRS audio: a signal on the APRS frequency keeps the speaker silent (the decoder still listens), Monitor plays
-// it, another channel isn't touched, and the setting is kept. A board with speaker_mute keeps the receive audio path
-// open and silences the speaker; one without has the path closed
-static void mute_case(bool hook)
+// it, another channel isn't touched, and the setting is kept. A board with an APRS-capable speaker_mute keeps the
+// receive audio path open and silences the speaker; the other paths close
+static void mute_case(bool hook, bool fast_only)
 {
 	fake_radio.speaker_mute = hook ? r_speaker_mute : NULL;
+	fake_radio.speaker_mute_fast_only = fast_only;
+	bool keep_path = hook && !fast_only;
 	spk_muted = false;
 	fake_tap.caps = AUDIO_TAP_FM_RX;
 	memset(&pcm, 0, sizeof(pcm));
@@ -1883,22 +1885,21 @@ static void mute_case(bool hook)
 	aprs_set_cfg(&c, now);
 	run(100);
 	CHECK(aprs_rx_listening());
-	CHECK(hook ? spk_on && spk_muted : !spk_on);
+	CHECK(keep_path ? spk_on && spk_muted : !spk_on);
 	req(RREQ_MONITOR, 1);
 	CHECK(spk_on && !spk_muted);
 	req(RREQ_MONITOR, 0);
 	run(100);
-	CHECK(hook ? spk_on && spk_muted : !spk_on);
-	// the end of a packet: the squelch closes and the speaker never plays for a moment on the way (with the hook,
-	// speaker_mute(false) before audio(false) did), nor when the next carrier opens it
+	CHECK(keep_path ? spk_on && spk_muted : !spk_on);
+	// The end of a packet and the next carrier remain silent through every output transition.
 	spk_blips = 0;
 	blip_watch = true;
 	hw.noise_on_aprs = 120;
 	run(300);
-	CHECK(!spk_on && (!hook || spk_muted));
+	CHECK(!spk_on && (!keep_path || spk_muted));
 	hw.noise_on_aprs = 30;
 	run(300);
-	CHECK(hook ? spk_on && spk_muted : !spk_on);
+	CHECK(keep_path ? spk_on && spk_muted : !spk_on);
 	blip_watch = false;
 	CHECK(spk_blips == 0);
 	aprs_init(now);	// as at power-up: the setting comes back
@@ -1913,12 +1914,14 @@ static void mute_case(bool hook)
 	aprs_set_cfg(&c, now);
 	fake_tap.caps = 0;
 	fake_radio.speaker_mute = NULL;
+	fake_radio.speaker_mute_fast_only = false;
 }
 
 static void test_mute(void)
 {
-	mute_case(false);
-	mute_case(true);
+	mute_case(false, false);
+	mute_case(true, false);
+	mute_case(true, true);
 }
 
 // FM receive audio on the PCM stream (AUDIO_TAP_FM_RX) into the demodulator: only on the APRS frequency, battery saving

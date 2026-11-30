@@ -510,6 +510,10 @@ static void test_rx_tones(void)
 	CHECK(fd6818_tone_found(0x0400, FD6818_TONE_CTCSS) && !fd6818_tone_found(0xC000, FD6818_TONE_CTCSS));
 	CHECK(fd6818_tone_found(0x4000, FD6818_TONE_DCS) && !fd6818_tone_found(0x8400, FD6818_TONE_DCS));
 	CHECK(fd6818_tone_found(0x8000, FD6818_TONE_DCS_INV) && !fd6818_tone_found(0x4400, FD6818_TONE_DCS_INV));
+	CHECK(fd6818_tone_tail_found(0x0800, FD6818_TONE_CTCSS));
+	CHECK(!fd6818_tone_tail_found(0x0800, FD6818_TONE_DCS));
+	CHECK(!fd6818_tone_tail_found(0x0000, FD6818_TONE_CTCSS));
+	CHECK(!fd6818_tone_tail_found(0x0800, FD6818_TONE_NONE));
 
 	chip.regs[0x0C] = 0x4000;
 	CHECK(fd6818_rx_tone_ok(&dev, FD6818_TONE_DCS) && !fd6818_rx_tone_ok(&dev, FD6818_TONE_CTCSS));

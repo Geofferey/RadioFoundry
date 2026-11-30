@@ -814,7 +814,8 @@ static const flow_t flows[] = {
 	  "vfo=1 toast=VFO_settings_save_automatically writes=0", 3, false },
 	// Settings the radio core acts on reach it (ui_svc_apply), key presses ask for a key beep
 	{ "S TX timeout to the radio", "", "ok 7 3 down ok", "radio_tot=300", 5, false },
-	{ "S fast squelch aggressive", "", "ok 7 3 down down down ok", "shows=Aggressive", 7, false },
+	{ "S fast squelch STE", "", "ok 7 3 down down down ok", "shows=STE", 7, false },
+	{ "S fast squelch aggressive", "", "ok 7 3 down down down ok ok", "shows=Aggressive", 8, false },
 	{ "S backlight time to the radio", "", "ok 7 2 down ok", "radio_backlight=60", 5, false },
 	{ "S backlight dim only to the radio", "", "ok 7 2 down ok ok ok ok", "radio_backlight=-30", 8, false },
 	{ "S key beep", "", "up", "beeps=1", 1, false },

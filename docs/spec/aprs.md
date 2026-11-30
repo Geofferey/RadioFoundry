@@ -248,8 +248,8 @@ silent on the APRS frequency in FM while the squelch is open, unless Monitor hol
 
 | Board | How the core mutes |
 |---|---|
-| `hal_radio_t.speaker_mute` set | `speaker_mute(true)`: the speaker silent, `audio()` left on. For a decoder whose FM audio passes the path `audio()` gates (an I2S tap behind the FM feed-through) |
-| no `speaker_mute` | `audio(false)`: for a decoder that takes the FM audio before the speaker path (the board's own AFSK input) |
+| `hal_radio_t.speaker_mute` set for APRS | `speaker_mute(true)`: the speaker silent, `audio()` left on. For a decoder whose FM audio passes the path `audio()` gates (an I2S tap behind the FM feed-through) |
+| no `speaker_mute`, or `speaker_mute_fast_only` | `audio(false)`: for a decoder that takes the FM audio before the speaker path (the board's own AFSK input) |
 
 The green LED and Stations heard are unaffected, and a second receiver's speaker isn't held off by a muted carrier.
 Off by default.

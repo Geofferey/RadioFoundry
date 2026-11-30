@@ -30,6 +30,7 @@ typedef struct {
 	uint8_t noise;		// chip noise reading, larger = more noise (1 dB units where the chip allows); UINT8_MAX when it can't hear
 	bool carrier;		// the chip's own squelch says carrier (if it has one)
 	bool tone_ok;		// the RX sub-audio tone or code matches (true when none is set)
+	bool tone_tail;		// the configured CTCSS / DCS turn-off signal is being received
 } radio_status_t;
 
 typedef struct {
@@ -53,6 +54,8 @@ typedef struct {
 	// reaching a decoder. A board whose decoder reads that audio through the path audio() gates (an I2S tap behind the
 	// FM feed-through) needs it; without it the core mutes with audio(false)
 	void (*speaker_mute)(bool mute);
+	// The speaker_mute hook serves only an enabled fast FM cut. Off and APRS use audio(false), keeping their normal path
+	bool speaker_mute_fast_only;
 	// Optional: receive audio from a signal is open: FM squelch open or monitor, or a DMR, P25 or NXDN call playing
 	// (the green LED's state). Local beeps don't set it. For a board whose own noise reaches the audio only with a
 	// carrier present, such as backlight PWM through the synthesizer

@@ -1483,10 +1483,10 @@ class DebugLink:
         self.nxdn_settings(**cur)
 
     def sql_fast(self, mode):
-        """Set the saved between-poll FM speaker cut: off, carrier, or aggressive (RADIO op 44)."""
-        modes = {"off": 0, "carrier": 1, "aggressive": 2}
+        """Set the saved between-poll FM speaker cut: off, carrier, aggressive, or STE (RADIO op 44)."""
+        modes = {"off": 0, "carrier": 1, "aggressive": 2, "ste": 3}
         if mode not in modes:
-            raise ValueError("sql_fast: off|carrier|aggressive")
+            raise ValueError("sql_fast: off|carrier|ste|aggressive")
         self.radio(OP_SQL_FAST, bytes([modes[mode]]))
 
     def vfo_sfr(self, role, inbound_ts=1, framing=0, hang=0):
@@ -2175,8 +2175,8 @@ def cmd_radio(link, a):
     elif op == "squelch":
         link.squelch_step(num(0))
     elif op == "sql-fast":
-        if args[:1] not in (["off"], ["carrier"], ["aggressive"]):
-            raise SystemExit("sql-fast off|carrier|aggressive")
+        if args[:1] not in (["off"], ["carrier"], ["ste"], ["aggressive"]):
+            raise SystemExit("sql-fast off|carrier|ste|aggressive")
         link.sql_fast(args[0])
     elif op == "bw":
         link.bandwidth(args[:1] == ["25"])

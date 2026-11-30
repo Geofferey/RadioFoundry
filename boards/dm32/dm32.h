@@ -47,9 +47,10 @@ void dm32_lcdbus_unlock(void);
 
 // DMR PCM to the speaker instead of the FM path (radio_dm32.c; the hal_audio_t speaker_pcm hook of hrc_audio_pcm)
 void dm32_speaker_pcm(bool on);
+extern const hal_audio_t dm32_audio;
 void dm32_bcast_audio(bool on);	// the broadcast receiver's audio path (CONFIG_BCAST_FM)
-// Who keeps the speaker amplifier on: 0x01 receive audio, 0x02 speaker PCM, 0x04 the broadcast receiver, 0x40 the
-// TX tone's sidetone (radio_dm32.c amp())
+// Who keeps the speaker amplifier on: 0x01 receive audio, 0x02 speaker PCM, 0x04 the broadcast receiver, 0x08 the
+// speaker hang, 0x40 the TX tone's sidetone (radio_dm32.c amp())
 uint8_t dm32_amp_users(void);
 
 // --- Diagnostics (diag_dm32.c) ---

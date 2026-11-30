@@ -362,6 +362,11 @@ bool fd6818_tone_found(uint16_t r0c, fd6818_tone_t type)
 	}
 }
 
+bool fd6818_tone_tail_found(uint16_t r0c, fd6818_tone_t type)
+{
+	return type == FD6818_TONE_CTCSS && (r0c & (1u << 11)) != 0;
+}
+
 bool fd6818_rx_tone_ok(fd6818_t *dev, fd6818_tone_t type)
 {
 	return type == FD6818_TONE_NONE || fd6818_tone_found(fd6818_read(dev, FD6818_REG_CSS_STATUS), type);

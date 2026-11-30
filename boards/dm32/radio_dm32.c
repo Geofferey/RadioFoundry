@@ -115,7 +115,8 @@ static pa_keyup_t ku;			// the transmission's DMR key-up, set before the RF task
 static uint16_t last_rssi_raw, last_noise_raw;
 static bool pcm_on;		// a beep or DMR voice plays through the codec
 static bool rx_audio;		// the squelch is open (the radio's audio hook)
-static bool spk_muted;		// the core's speaker_mute: the amplifier off with the receive path up
+static bool spk_muted;		// the core's fast speaker-mute state
+static bool amp_warm;		// the amplifier powered after FM reception with the quiet codec source selected
 static bool asleep;		// the receiver is powered down between listen windows (rx_sleep)
 static bool aprs_listen;	// APRS takes the HR_C7000's FM audio (aprs_listen_route)
 static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modulator (afsk_tx_route)
@@ -123,6 +124,7 @@ static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modula
 // The speaker amplifier is on while any user wants it
 #define AMP_RADIO	0x01u	// receive audio
 #define AMP_PCM		0x02u	// speaker PCM
+#define AMP_WARM	0x08u	// the core's speaker hang
 #define AMP_SIDE	0x40u	// the transmitted tone's sidetone
 #define AMP_BCAST	0x04u	// the broadcast receiver (dm32_bcast_audio)
 static uint8_t amp_users;	// AMP_* bits (the debug link's board.amp_users)
@@ -693,6 +695,9 @@ static void status(radio_status_t *st)
 {
 	uint16_t r67 = fd6818_read(&fd, FD_REG_RSSI);
 	uint16_t r65 = fd6818_read(&fd, FD_REG_NOISE);
+	fd6818_tone_t tone = fd_tone(rx_tone.type);
+	uint16_t r0c = mode == RADIO_MODE_FM && tone != FD6818_TONE_NONE ?
+			fd6818_read(&fd, FD6818_REG_CSS_STATUS) : 0;
 	last_rssi_raw = fd6818_rssi_raw(r67);
 	last_noise_raw = r65 & 0xFFu;
 	st->rssi_dbm = fd6818_rssi_dbm(r67);
@@ -701,7 +706,8 @@ static void status(radio_status_t *st)
 	(void)fd6818_am_status(&fd, r65, r67, &st->rssi_dbm, &st->noise);	// AM: its own level and squelch value
 #endif
 	st->carrier = false;
-	st->tone_ok = mode != RADIO_MODE_FM || fd6818_rx_tone_ok(&fd, fd_tone(rx_tone.type));
+	st->tone_ok = mode != RADIO_MODE_FM || fd6818_tone_found(r0c, tone);
+	st->tone_tail = mode == RADIO_MODE_FM && fd6818_tone_tail_found(r0c, tone);
 }
 
 // The speaker hears one of two sources (PTB15, checked on the radio): 1 = the FD6818's audio output directly (FM
@@ -714,8 +720,8 @@ static void status(radio_status_t *st)
 // (AUDIO_CONTROL b6) and the codec instead
 static void speaker_source(void)
 {
-	// The FD6818's output is squelched noise while the squelch is closed: the speaker listens to it only while it is open
-	bool fm_open = mode == RADIO_MODE_FM && !transmitting && !pcm_on && rx_audio;
+	// A fast mute and a closed squelch select the quiet codec source
+	bool fm_open = mode == RADIO_MODE_FM && !transmitting && !pcm_on && rx_audio && !spk_muted;
 	bool analog = fm_open && !aprs_listen;
 	hrc_pin_write(PIN_SPK_SOURCE, analog);
 	if (!transmitting) {
@@ -746,14 +752,20 @@ static void aprs_listen_route(bool on)
 }
 #endif
 
-// The core's mute that leaves the receive path up (hal_radio_t.speaker_mute): the amplifier alone, so the FD6818's
-// audio still reaches the HR_C7000 for the APRS decoder, and neither the chip's audio gate nor the speaker source
-// moves. The quietest cut this board has, for the squelch tail the core cuts between polls (radio-features.md 3.5)
+// The core's fast mute (hal_radio_t.speaker_mute): a warm amplifier selects the quiet codec source while it stays
+// powered. RF B also closes the FD6818 receive-audio gate. Other cases mute with the amplifier.
 static void speaker_mute(bool mute)
 {
 	spk_muted = mute;
 	if (rx_audio) {
-		amp(AMP_RADIO, !mute);
+		if (amp_warm && mode == RADIO_MODE_FM && !transmitting) {
+			if (rf_b) {
+				fd6818_write(&fd, FD_REG_RX_GATE, mute ? FD_RX_GATE_CLOSED : FD_RX_GATE_OPEN);
+			}
+			speaker_source();
+		} else {
+			amp(AMP_RADIO, !mute);
+		}
 	}
 }
 
@@ -764,6 +776,30 @@ static void amp(uint8_t who, bool on)
 	hrc_pin_write(PIN_AMP_EN, amp_users != 0);
 	hrc_irq_restore(s);
 }
+
+#if CONFIG_DMR
+// The amplifier hang starts only during an FM reception and keeps the quiet codec source powered after it closes
+static void speaker_warm(bool on)
+{
+	if (on && !rx_audio) {
+		return;
+	}
+	if (on == amp_warm) {
+		return;
+	}
+	if (on) {
+		amp_warm = true;
+		amp(AMP_WARM, true);
+	} else {
+		amp(AMP_WARM, false);
+		amp_warm = false;
+	}
+}
+
+#define DM32_SPEAKER_HANG_S	5
+const hal_audio_t dm32_audio = { HRC_AUDIO_PCM_OPS, .speaker_warm = speaker_warm,
+				 .speaker_hang_s = DM32_SPEAKER_HANG_S };
+#endif
 
 uint8_t dm32_amp_users(void)
 {
@@ -776,7 +812,7 @@ static void audio(bool on)
 	// Closed during a transmission too: a speaker closed while transmitting would leave 0x28 open through the receive
 	// that follows, until the squelch opens and closes again
 	if (rf_b && mode == RADIO_MODE_FM && (!on || !transmitting)) {
-		fd6818_write(&fd, FD_REG_RX_GATE, on ? FD_RX_GATE_OPEN : FD_RX_GATE_CLOSED);
+		fd6818_write(&fd, FD_REG_RX_GATE, on && !spk_muted ? FD_RX_GATE_OPEN : FD_RX_GATE_CLOSED);
 	}
 	if (!on) {
 		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
@@ -923,6 +959,7 @@ const hal_radio_t dm32_radio = {
 	.status = status,
 	.audio = audio,
 	.speaker_mute = speaker_mute,
+	.speaker_mute_fast_only = true,
 	.volume = NULL,
 #if CONFIG_REF_TRIM
 	.ref_trim = ref_trim,

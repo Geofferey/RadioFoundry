@@ -270,8 +270,9 @@ static void radio_task(void *arg)
 	TickType_t next_fast = xTaskGetTickCount() + fast_period;
 
 	for (;;) {
+		bool fast_active = radio_sm_sql_fast_active(&sm);
 		TickType_t due = (int32_t)(next_tick - next_poll) < 0 ? next_tick : next_poll;
-		if ((int32_t)(next_fast - due) < 0) {
+		if (fast_active && (int32_t)(next_fast - due) < 0) {
 			due = next_fast;
 		}
 		int32_t left = (int32_t)(due - xTaskGetTickCount());
@@ -340,7 +341,10 @@ static void radio_task(void *arg)
 				next_poll = now + period;
 			}
 		}
-		if ((int32_t)(now - next_fast) >= 0) {
+		bool fast_now = radio_sm_sql_fast_active(&sm);
+		if (!fast_now || !fast_active) {
+			next_fast = now + fast_period;
+		} else if ((int32_t)(now - next_fast) >= 0) {
 			radio_sm_sql_fast(&sm, hal_millis());	// the FM squelch tail, after a poll due on the same pass
 			next_fast += fast_period;
 			if ((int32_t)(now - next_fast) >= 0) {	// fell behind: don't try to catch up

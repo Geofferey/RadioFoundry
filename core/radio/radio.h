@@ -151,12 +151,13 @@ typedef struct {
 
 typedef enum { RADIO_BATT_OK, RADIO_BATT_LOW, RADIO_BATT_CRITICAL } radio_batt_t;	// = batt_level_t
 
-// The between-poll FM speaker cut (radio-features.md 3.5). Carrier mode requires signal-strength evidence;
-// aggressive mode also acts on a raw tone loss or noise reading.
+// The between-poll FM speaker cut (radio-features.md 3.5). Carrier mode requires signal-strength evidence, STE uses
+// a turn-off signal or the DCS-off / held-carrier signature, and aggressive also acts on any raw tone loss or noise.
 typedef enum {
 	RADIO_SQL_FAST_OFF,
 	RADIO_SQL_FAST_CARRIER,
 	RADIO_SQL_FAST_AGGRESSIVE,
+	RADIO_SQL_FAST_STE,
 	RADIO_SQL_FAST_COUNT,
 } radio_sql_fast_t;
 

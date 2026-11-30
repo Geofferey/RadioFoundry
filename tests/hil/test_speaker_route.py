@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The RadioFoundry Authors
-"""The speaker amplifier goes off after the first DMR key-up (opt-in: --allow-rf; radio_tx, the radio only, at its
-lowest power on the DMR test channel --dmr-freq).
+"""The speaker route releases after the first DMR key-up (opt-in: --allow-rf; radio_tx, the radio only, at its lowest
+power on the DMR test channel --dmr-freq).
 
 After a restart or a visit to FM, the radio's PCM audio stream isn't running. The first key-up's talk permit beep
 then starts the stream itself and routes the speaker, and the DMR voice stream takes the running stream over as the
 transmission starts. The voice stream must give the route back: a route left on kept the amplifier on, and the
 speaker hissed until the next key or PTT (issue 705). The amplifier's users are the board's debug link key
-`board.amp_users` (a bit per user, 0x00 while nothing plays); a board without the key skips.
+`board.amp_users` (a bit per user, 0x00 after every route and amplifier hang ends); a board without the key skips.
 
 - test_amp_off_after_restart_keyup: a restart, the DMR test channel, one 1.5 s over: the state is tx mid-over, the
-  talk permit beep started the stream itself (beep.played grew, beep.shared didn't), and `board.amp_users` reads 0x00
-  on every sample from 1 s to 4 s after the over.
+  talk permit beep started the stream itself (beep.played grew, beep.shared didn't), and `board.amp_users` reaches
+  0x00 after any advertised amplifier hang.
 - test_amp_off_after_fm_keyup: the same after a visit to the FM VFO (no TX there) and back to the DMR test channel,
   three times.
 """
@@ -50,9 +50,13 @@ def _beeps(radio):
     return int(radio.view(None).get("beep.played", 0)), int(radio.view(["audio"]).get("beep.shared", 0))
 
 
+def _warm(radio):
+    return radio.view(["audio"]).get("beep.warm")
+
+
 def _key_and_check(radio, hz, what):
     """One 1.5 s over: the talk permit beep started the stream itself (beep.played grew, beep.shared didn't), so the
-    voice stream took it over; then the amplifier's users sampled after it: every sample 0x00."""
+    voice stream took it over; then every amplifier user clears after any configured hang."""
     v = radio.view(None)
     played0, shared0 = _beeps(radio)
     assert v.get("tx_hz") == str(hz), f"tx_hz {v.get('tx_hz')} is not the test frequency {hz}"
@@ -75,8 +79,17 @@ def _key_and_check(radio, hz, what):
         seen.append(_amp_users(radio))
     print(f"{what}: board.amp_users at +{'/+'.join(str(t) for t in SAMPLES_S)} s: "
           f"{['0x%02x' % u for u in seen]}")
-    assert all(u == 0 for u in seen), \
-        f"{what}: the speaker amplifier stayed on after the over (board.amp_users {['0x%02x' % u for u in seen]})"
+    if _warm(radio) is None:
+        assert all(u == 0 for u in seen), \
+            f"{what}: the speaker amplifier stayed on after the over " \
+            f"(board.amp_users {['0x%02x' % u for u in seen]})"
+    else:
+        end = time.monotonic() + 10.0
+        while _warm(radio) != "0" and time.monotonic() < end:
+            time.sleep(0.2)
+        assert _warm(radio) == "0", f"{what}: the amplifier hang did not expire"
+        assert _amp_users(radio) == 0, \
+            f"{what}: the speaker route stayed on after the amplifier hang (board.amp_users 0x{_amp_users(radio):02x})"
 
 
 @pytest.mark.feature("beep")

@@ -72,6 +72,8 @@ static struct {
 	bool keyed;		// between a tx() that keyed and the next tx_off()
 	bool rx_since_tx;	// an rx() since the last tx(): a retune ends a DMR keying (the boards disarm in rx())
 	bool audio;
+	bool speaker_muted;
+	int output_seq, audio_off_seq, mute_on_seq, mute_calls;
 	bool led[2];
 	radio_status_t st;
 } hw;
@@ -125,7 +127,21 @@ static void r_status(radio_status_t *st)
 		st->rssi_dbm = here ? -80 : -125;
 	}
 }
-static void r_audio(bool on) { hw.audio = on; }
+static void r_audio(bool on)
+{
+	hw.audio = on;
+	if (!on) {
+		hw.audio_off_seq = ++hw.output_seq;
+	}
+}
+static void r_speaker_mute(bool mute)
+{
+	hw.mute_calls++;
+	hw.speaker_muted = mute;
+	if (mute) {
+		hw.mute_on_seq = ++hw.output_seq;
+	}
+}
 // FM TX tone and its Morse keying (the hotspot's CW ID): every change logged with the time
 static struct {
 	uint16_t hz;		// tx_tone now, 0 = the microphone
@@ -1309,14 +1325,15 @@ static void test_squelch_fast_mute(void)
 	uint8_t thr = radio_sm_squelch_open_below(RADIO_SQUELCH_DEFAULT);
 	uint8_t gone = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
 
+	CHECK(sm.view.state == RS_IDLE && !radio_sm_sql_fast_active(&sm));
 	rx_signal(thr - 10, true);
 	poll_for(RADIO_POLL_MS);
-	CHECK(sm.view.state == RS_RX && hw.audio);
+	CHECK(sm.view.state == RS_RX && hw.audio && radio_sm_sql_fast_active(&sm));
 	// The carrier goes between polls: the speaker is cut there, the state waits for the poll
 	rx_signal(gone, true);
 	hw.st.rssi_dbm = -125;
 	radio_sm_sql_fast(&sm, now);
-	CHECK(!hw.audio && sm.view.state == RS_RX);
+	CHECK(!hw.audio && sm.view.state == RS_RX && !radio_sm_sql_fast_active(&sm));
 	radio_sm_sql_fast(&sm, now);		// again while muted: nothing more to do
 	CHECK(!hw.audio && sm.view.state == RS_RX);
 	poll_for(RADIO_POLL_MS);
@@ -1342,12 +1359,12 @@ static void test_squelch_fast_mute(void)
 	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_PAIR_DB);
 	radio_sm_sql_fast(&sm, now);
 	CHECK(!hw.audio && sm.view.state == RS_RX);
-	// A voice peak can pass the fast noise line while the carrier stays strong: nothing is cut
+	// Noise over the fast line with less than the paired strength change stays open
 	rx_signal(thr - 10, true);
 	poll_for(RADIO_POLL_MS);
 	CHECK(sm.view.state == RS_RX && hw.audio);
 	hw.st.noise = gone;
-	hw.st.rssi_dbm = -80;
+	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_FAST_PAIR_DB + 1);
 	radio_sm_sql_fast(&sm, now);
 	CHECK(hw.audio);
 	rx_signal(thr - 10, true);
@@ -1406,6 +1423,36 @@ static void test_squelch_fast_tone_off(void)
 	CHECK(sm.view.state == RS_RX && hw.audio && sm.view.tone_ok);
 
 	radio_settings_t set = sm.set;
+	set.sql_fast = RADIO_SQL_FAST_STE;
+	radio_sm_set_settings(&sm, &set, now);
+	hw.st.rssi_dbm = -125;
+	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
+	radio_sm_sql_fast(&sm, now);		// ordinary carrier and tone loss are not STE
+	CHECK(hw.audio && sm.view.state == RS_RX);
+	hw.st.tone_tail = true;
+	radio_sm_sql_fast(&sm, now);
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	set.sql_fast = RADIO_SQL_FAST_CARRIER;
+	radio_sm_set_settings(&sm, &set, now);
+	CHECK(hw.audio && !sm.sql_mute && sm.view.sql_fast == RADIO_SQL_FAST_CARRIER);
+	hw.st.tone_tail = false;
+	hw.st.rssi_dbm = -80;
+	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
+	set.sql_fast = RADIO_SQL_FAST_STE;
+	radio_sm_set_settings(&sm, &set, now);
+	radio_sm_sql_fast(&sm, now);		// DCS ended while the carrier remains strong, even after noise rises
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	set.sql_fast = RADIO_SQL_FAST_CARRIER;
+	radio_sm_set_settings(&sm, &set, now);
+	CHECK(hw.audio && !sm.sql_mute);
+	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_STE_CARRIER_DB);
+	set.sql_fast = RADIO_SQL_FAST_STE;
+	radio_sm_set_settings(&sm, &set, now);
+	radio_sm_sql_fast(&sm, now);		// DCS loss after the carrier falls waits for the normal close
+	CHECK(hw.audio && sm.view.state == RS_RX);
+	set.sql_fast = RADIO_SQL_FAST_CARRIER;
+	radio_sm_set_settings(&sm, &set, now);
+
 	set.sql_fast = RADIO_SQL_FAST_AGGRESSIVE;
 	radio_sm_set_settings(&sm, &set, now);
 	radio_sm_sql_fast(&sm, now);
@@ -1414,15 +1461,31 @@ static void test_squelch_fast_tone_off(void)
 	radio_sm_set_settings(&sm, &set, now);
 	CHECK(hw.audio && !sm.sql_mute && sm.view.sql_fast == RADIO_SQL_FAST_CARRIER);
 
-	// Off ignores even a full strength collapse. Aggressive keeps the noise-only behavior available for comparison.
+	// Off ignores even a full strength collapse. Its normal poll close goes straight through audio(false), without
+	// the pre-mute used to carry an enabled fast cut into that close.
 	set.sql_fast = RADIO_SQL_FAST_OFF;
 	radio_sm_set_settings(&sm, &set, now);
 	hw.st.rssi_dbm = -125;
 	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
 	radio_sm_sql_fast(&sm, now);
 	CHECK(hw.audio);
+	fake_radio.speaker_mute = r_speaker_mute;
+	fake_radio.speaker_mute_fast_only = true;
+	hw.output_seq = hw.audio_off_seq = hw.mute_on_seq = 0;
+	hw.mute_calls = 0;
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_IDLE && !hw.audio);
+	CHECK(hw.audio_off_seq > 0 && hw.mute_on_seq == 0 && hw.mute_calls == 0 && !hw.speaker_muted);
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
+	CHECK(sm.view.state == RS_RX && hw.audio && !hw.speaker_muted);
+	fake_radio.speaker_mute = NULL;
+	fake_radio.speaker_mute_fast_only = false;
+
+	// Aggressive keeps the noise-only behavior available for comparison.
 	set.sql_fast = RADIO_SQL_FAST_AGGRESSIVE;
 	radio_sm_set_settings(&sm, &set, now);
+	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_AGGRESSIVE_CLOSE_DB);
 	hw.st.rssi_dbm = -80;
 	radio_sm_sql_fast(&sm, now);
 	CHECK(!hw.audio);
@@ -1443,11 +1506,10 @@ static void test_squelch_voice_peak(void)
 	CHECK(sm.view.ch.bw == RADIO_BW_12K5);
 
 	peak_open(thr, -70);
-	// A 120 ms fricative, the strength a dB lower: open the whole time, and again after the next one, which reads
-	// past the fast close line
+	// A 120 ms fricative with steady carrier strength stays open even when its noise passes the fast close line.
 	for (int n = 0; n < 2; n++) {
 		hw.st.noise = (uint8_t)(peak + n * 10);
-		hw.st.rssi_dbm = -71;
+		hw.st.rssi_dbm = -70;
 		for (int i = 0; i < 5; i++) {
 			radio_sm_sql_fast(&sm, now);
 			CHECK(hw.audio);
