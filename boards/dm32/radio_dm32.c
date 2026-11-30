@@ -806,9 +806,9 @@ static void speaker_warm(bool on)
 	}
 }
 
-#define DM32_SPEAKER_HANG_S	5
+#define DM32_SPEAKER_HANG_MS	500u
 const hal_audio_t dm32_audio = { HRC_AUDIO_PCM_OPS, .speaker_warm = speaker_warm,
-				 .speaker_hang_s = DM32_SPEAKER_HANG_S };
+				 .speaker_hang_ms = DM32_SPEAKER_HANG_MS };
 #endif
 
 uint8_t dm32_amp_users(void)

@@ -134,10 +134,10 @@ static uint8_t lead_blocks(void)
 void beep_warm(uint32_t now_ms)
 {
 	last_now = now_ms;
-	if (aud == NULL || aud->speaker_warm == NULL || aud->speaker_hang_s == 0) {
+	if (aud == NULL || aud->speaker_warm == NULL || aud->speaker_hang_ms == 0) {
 		return;
 	}
-	warm_until = now_ms + (uint32_t)aud->speaker_hang_s * 1000u;
+	warm_until = now_ms + aud->speaker_hang_ms;
 	if (!warm_on) {
 		warm_on = true;
 		warm_since = now_ms;

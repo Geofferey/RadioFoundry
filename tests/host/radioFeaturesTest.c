@@ -1066,7 +1066,7 @@ static void test_beep_module(void)
 	warm_calls = 0;
 	warm_state = false;
 	static const hal_audio_t hang_amp = { .start = a_start, .stop = a_stop, .speaker_pcm = a_pcm, .speaker_lead_ms = 50,
-					      .speaker_warm = a_warm, .speaker_hang_s = 2 };
+					      .speaker_warm = a_warm, .speaker_hang_ms = 2000 };
 	beep_init(&hang_amp);
 	beep_service(false, 1000);
 	CHECK(!beep_warm_on() && !warm_state);
@@ -1129,6 +1129,14 @@ static void test_beep_module(void)
 	beep_init(&fake_audio);
 	beep_warm(4000);
 	CHECK(!beep_warm_on());
+	// A sub-second hang expires at its millisecond boundary.
+	static const hal_audio_t short_hang = { .speaker_warm = a_warm, .speaker_hang_ms = 500 };
+	beep_init(&short_hang);
+	beep_warm(6000);
+	beep_service(false, 6499);
+	CHECK(beep_warm_on() && warm_state);
+	beep_service(false, 6500);
+	CHECK(!beep_warm_on() && !warm_state);
 }
 
 // ---- through the radio core ----

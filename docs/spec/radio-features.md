@@ -484,8 +484,8 @@ the route for four silent blocks after the pattern, and then stops the stream. A
 lead-in. When the DMR or P25 voice stream starts while a beep's own stream runs (the first key-up after power-on or an
 FM channel), the voice stream takes the running stream over; its first block sets the speaker route to what the voice
 stream wants, so a route the beep had on doesn't stay on (and keep the amplifier on) after the beep. A board
-with `speaker_hang_s` keeps an amplifier whose power edge is audible powered and
-silent (`speaker_warm`) from any key, PTT, reception or beep until that many seconds after the last one, so a key click
+with `speaker_hang_ms` keeps an amplifier whose power edge is audible powered and
+silent (`speaker_warm`) from any key, PTT, reception or beep until that many milliseconds after the last one, so a key click
 or the DMR talk permit tone plays at once: while it is warm, beeps take the one-block lead-in. If that stream delivers no
 block for 200 ms (8 radio polls), its clock has stopped: the beep stops the stream, gives the speaker route back and
 drops the pattern, so a codec that goes quiet can't leave the analog receive audio muted. A start that fails (no codec

@@ -36,7 +36,7 @@ void hrc_audio_pcm_gate_stats(uint32_t *closings, uint32_t *late, uint32_t *ring
 void hrc_audio_pcm_gate_reset(void);
 
 // The board's hal_audio_t: hrc_audio_pcm, or the board's own that adds its hooks (speaker_warm, speaker_lead_ms):
-// { HRC_AUDIO_PCM_OPS, .speaker_warm = ..., .speaker_hang_s = ... }
+// { HRC_AUDIO_PCM_OPS, .speaker_warm = ..., .speaker_hang_ms = ... }
 bool hrc_audio_pcm_start(audio_block_cb_t cb, void *ctx);
 void hrc_audio_pcm_stop(void);
 void hrc_audio_pcm_speaker(bool on);

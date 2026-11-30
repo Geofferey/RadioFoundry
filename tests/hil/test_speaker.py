@@ -10,7 +10,7 @@ it runs over the debug link over DMR IP with the cable out (rfoundry_hil.DetourP
 speaker, and on a board with a second speaker output (audio.spk_aux) that output used.
 
 test_speaker_beeps: every beep the debug link can ask for, one recording each, patterns read from core/radio/beep.c.
-The first beep finds the amplifier as the radio left it; on a radio that keeps it warm (speaker_hang_s), the next
+The first beep finds the amplifier as the radio left it; on a radio that keeps it warm (speaker_hang_ms), the next
 ones find it warm.
 
 test_speaker_beep_cold: on a radio with an amplifier hang (the beep.warm view key), waits for the hang to run out,

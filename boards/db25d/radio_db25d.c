@@ -272,12 +272,13 @@ static void speaker_warm(bool on)
 	}
 }
 
-// The amplifier stays up DB25D_SPEAKER_HANG_S after the last key, PTT, reception or beep, so a key click, the talk
+// The amplifier stays up DB25D_SPEAKER_HANG_MS after the last key, PTT, reception or beep, so a key click, the talk
 // permit tone or a call's start plays without the enable's pop; a handheld on a battery, so only a few seconds
-#ifndef DB25D_SPEAKER_HANG_S
-#define DB25D_SPEAKER_HANG_S	5
+#ifndef DB25D_SPEAKER_HANG_MS
+#define DB25D_SPEAKER_HANG_MS	5000u
 #endif
-const hal_audio_t db25d_audio = { HRC_AUDIO_PCM_OPS, .speaker_warm = speaker_warm, .speaker_hang_s = DB25D_SPEAKER_HANG_S };
+const hal_audio_t db25d_audio = { HRC_AUDIO_PCM_OPS, .speaker_warm = speaker_warm,
+				  .speaker_hang_ms = DB25D_SPEAKER_HANG_MS };
 #endif
 
 static void set_mode(radio_mode_t m)

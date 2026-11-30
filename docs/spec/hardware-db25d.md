@@ -142,7 +142,7 @@ register's nominal dB, not measured at the speaker (unverified): if the line out
 steps sound softer than at step 7, never louder.
 
 Switching the amplifier on (PTA24 low) pops, whatever the order of the other speaker pins (measured). So the board
-gives the radio core an amplifier hang (`hal_audio_t.speaker_warm`, `speaker_hang_s` 5 s, `radio-features.md` 4):
+gives the radio core an amplifier hang (`hal_audio_t.speaker_warm`, `speaker_hang_ms` 5000 ms, `radio-features.md` 4):
 after a key, PTT, reception or beep, PTA24 stays low with the source muted (PTB15 high) for 5 s, and the beeps and
 calls in that time play without the enable's pop. Only the first sound after a quiet spell still pops. On the radio
 the debug link's `beep.warm` went to 1 on a key and on a beep and back to 0 after 5 s, and the warm beeps carried no
