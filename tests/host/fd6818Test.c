@@ -489,17 +489,19 @@ static void test_rx_tones(void)
 
 	chip.n = 0;
 	fd6818_set_rx_tone(&dev, FD6818_TONE_DCS, 023);	// the datasheet's example: word 0x763813
-	CHECK(chip.n == 5);
+	CHECK(chip.n == 6);
 	CHECK(chip.log[0].reg == 0x07 && chip.log[0].val == 0x0AD7);
 	CHECK(chip.log[1].reg == 0x07 && chip.log[1].val == 0x2AD7);
 	CHECK(chip.log[2].reg == 0x08 && chip.log[2].val == 0x0813);
 	CHECK(chip.log[3].reg == 0x08 && chip.log[3].val == 0x8763);
-	CHECK(chip.log[4].reg == 0x51 && chip.log[4].val == 0x8045);
+	CHECK(chip.log[4].reg == 0x52 && chip.log[4].val == 0x028F);
+	CHECK(chip.log[5].reg == 0x51 && chip.log[5].val == 0x8045);
 
 	chip.n = 0;
 	fd6818_set_rx_tone(&dev, FD6818_TONE_DCS_INV, 023);
-	CHECK(chip.n == 5 && chip.log[1].reg == 0x07 && chip.log[1].val == 0x2AD7);
-	CHECK(chip.log[4].reg == 0x51 && chip.log[4].val == 0xA045);
+	CHECK(chip.n == 6 && chip.log[1].reg == 0x07 && chip.log[1].val == 0x2AD7);
+	CHECK(chip.log[4].reg == 0x52 && chip.log[4].val == 0x028F);
+	CHECK(chip.log[5].reg == 0x51 && chip.log[5].val == 0xA045);
 
 	chip.n = 0;
 	fd6818_set_rx_tone(&dev, FD6818_TONE_NONE, 0);

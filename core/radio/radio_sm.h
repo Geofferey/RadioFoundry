@@ -64,8 +64,10 @@
 #define RADIO_SQL_FAST_PAIR_DB	1
 // Aggressive mode cuts on noise alone at this distance over the close line
 #define RADIO_SQL_AGGRESSIVE_CLOSE_DB	10
-// STE accepts a raw DCS loss only before the held carrier falls by this much
+// STE accepts a raw tone loss only before the held carrier falls by this much. CTCSS must stay absent for this many
+// fast reads so one decoder wobble does not cut valid audio
 #define RADIO_SQL_STE_CARRIER_DB	10
+#define RADIO_SQL_STE_CTCSS_OFF_READS	2
 // Aggressive mode additionally cuts on the noise line alone or a raw RX tone loss. Carrier mode excludes both because
 // speech can raise the noise reading and a tone decoder can drop during a valid reception
 // A voice peak: on a 12.5 kHz channel, speech above about 2 kHz (fricatives) raises the noise reading over the close
@@ -352,6 +354,7 @@ typedef struct {
 	uint8_t close_count;		// polls in a row above the close threshold
 	bool sql_mute;			// radio_sm_sql_fast cut the speaker between polls; the next poll decides again
 	bool sql_chip_carrier;		// the receiver's own carrier indicator was asserted during this reception
+	uint8_t sql_ste_ctcss_off;	// consecutive fast reads without the configured CTCSS tone
 	uint8_t tone_count;		// polls in a row disagreeing with view.tone_ok (debounce)
 	int16_t rssi_published;
 	int16_t sql_rssi;		// the signal strength on the last poll the squelch held (close_need)

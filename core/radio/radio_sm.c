@@ -8157,9 +8157,12 @@ static void use_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now
 	sm->set = *s;
 	clamp_settings(&sm->set);
 	sm->view.sql_fast = sm->set.sql_fast;
-	if (sql_fast_changed && sm->sql_mute) {
-		sm->sql_mute = false;
-		outputs(sm);
+	if (sql_fast_changed) {
+		sm->sql_ste_ctcss_off = 0;
+		if (sm->sql_mute) {
+			sm->sql_mute = false;
+			outputs(sm);
+		}
 	}
 	apply_tot(sm);
 #if CONFIG_DMR_ROAMING
@@ -10184,6 +10187,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 			sm->view.state = RS_RX;
 			sm->close_count = 0;
 			sm->sql_chip_carrier = false;
+			sm->sql_ste_ctcss_off = 0;
 			sm->sql_rssi = held_rssi(&st, sq, open_below);
 			changed(sm);
 		} else {
@@ -10222,10 +10226,10 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 }
 
 // Between polls, carrier mode cuts on the receiver's carrier indicator falling after it was seen, or when signal
-// strength corroborates the carrier loss. STE mode cuts on the receiver's turn-off-signal detector, or when DCS ends
-// while the held carrier remains. Aggressive mode also cuts on any raw tone loss or noise reading. The poll owns the
-// state, holds, tone debounce and LEDs, and clears sql_mute before it decides. This runs only for plain FM reception
-// with a squelch level.
+// strength corroborates the carrier loss. STE mode can cut earlier on the receiver's turn-off-signal detector, or
+// when a configured tone ends while the held carrier remains. Aggressive mode can also cut earlier on any raw tone
+// loss or noise reading. The poll owns the state, holds, tone debounce and LEDs, and clears sql_mute before it
+// decides. This runs only for plain FM reception with a squelch level.
 bool radio_sm_sql_fast_active(const radio_sm_t *sm)
 {
 	if (!sql_fast_eligible(sm) || sm->view.state != RS_RX || sm->sql_mute) {
@@ -10273,8 +10277,18 @@ void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 	bool aggressive = sm->set.sql_fast == RADIO_SQL_FAST_AGGRESSIVE;
 	bool ste_mode = sm->set.sql_fast == RADIO_SQL_FAST_STE;
 	bool dcs = sm->view.ch.rx_tone.type == TONE_DCS || sm->view.ch.rx_tone.type == TONE_DCS_INV;
-	bool dcs_tail = dcs && tone_off && held && st.rssi_dbm > sm->sql_rssi - RADIO_SQL_STE_CARRIER_DB;
-	if (!(ste_mode ? st.tone_tail || dcs_tail : carrier_gone || rssi_gone || (aggressive && (tone_off || noisy)))) {
+	bool ctcss = sm->view.ch.rx_tone.type == TONE_CTCSS;
+	if (!ste_mode || !ctcss || st.tone_ok) {
+		sm->sql_ste_ctcss_off = 0;
+	} else if (sm->sql_ste_ctcss_off < RADIO_SQL_STE_CTCSS_OFF_READS) {
+		sm->sql_ste_ctcss_off++;
+	}
+	bool carrier_held = held && st.rssi_dbm > sm->sql_rssi - RADIO_SQL_STE_CARRIER_DB;
+	bool dcs_end = dcs && tone_off && carrier_held;
+	bool ctcss_end = ctcss && tone_off && carrier_held &&
+			  sm->sql_ste_ctcss_off >= RADIO_SQL_STE_CTCSS_OFF_READS;
+	if (!(carrier_gone || rssi_gone || (ste_mode && (st.tone_tail || dcs_end || ctcss_end)) ||
+	      (aggressive && (tone_off || noisy)))) {
 		return;
 	}
 	sm->sql_mute = true;

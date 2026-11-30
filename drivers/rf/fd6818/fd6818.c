@@ -341,6 +341,7 @@ void fd6818_set_rx_tone(fd6818_t *dev, fd6818_tone_t type, uint16_t value)
 		fd6818_write(dev, FD6818_REG_CTCSS_FREQ, CTCSS_WORD_ALT | DCS_RATE_WORD);	// turn-off tone
 		fd6818_write(dev, FD6818_REG_DCS_CODE, (uint16_t)(word & 0xFFFu));
 		fd6818_write(dev, FD6818_REG_DCS_CODE, (uint16_t)(DCS_HIGH_HALF | ((word >> 12) & 0xFFFu)));
+		fd6818_write(dev, FD6818_REG_CSS_THRESH, 0x028F);
 		fd6818_write(dev, FD6818_REG_SUBAUDIO,
 			(uint16_t)(SUBAU_ON | (type == FD6818_TONE_DCS_INV ? SUBAU_DCS_INV : 0u) | SUBAU_GAIN));
 		break;

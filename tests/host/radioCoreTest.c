@@ -1447,8 +1447,14 @@ static void test_squelch_fast_tone_off(void)
 	radio_sm_set_settings(&sm, &set, now);
 	hw.st.rssi_dbm = -125;
 	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB);
-	radio_sm_sql_fast(&sm, now);		// ordinary carrier and tone loss are not STE
-	CHECK(hw.audio && sm.view.state == RS_RX);
+	radio_sm_sql_fast(&sm, now);		// STE retains Carrier's signal-loss fallback
+	CHECK(!hw.audio && sm.view.state == RS_RX);
+	set.sql_fast = RADIO_SQL_FAST_CARRIER;
+	radio_sm_set_settings(&sm, &set, now);
+	CHECK(hw.audio && !sm.sql_mute);
+	hw.st.rssi_dbm = -80;
+	set.sql_fast = RADIO_SQL_FAST_STE;
+	radio_sm_set_settings(&sm, &set, now);
 	hw.st.tone_tail = true;
 	radio_sm_sql_fast(&sm, now);
 	CHECK(!hw.audio && sm.view.state == RS_RX);
@@ -1466,12 +1472,36 @@ static void test_squelch_fast_tone_off(void)
 	radio_sm_set_settings(&sm, &set, now);
 	CHECK(hw.audio && !sm.sql_mute);
 	hw.st.rssi_dbm = (int16_t)(-80 - RADIO_SQL_STE_CARRIER_DB);
+	hw.st.noise = (uint8_t)(thr + RADIO_SQL_HYST_DB - 1);
 	set.sql_fast = RADIO_SQL_FAST_STE;
 	radio_sm_set_settings(&sm, &set, now);
-	radio_sm_sql_fast(&sm, now);		// DCS loss after the carrier falls waits for the normal close
+	radio_sm_sql_fast(&sm, now);		// this DCS loss is too late, but the carrier has not reached its close line
 	CHECK(hw.audio && sm.view.state == RS_RX);
 	set.sql_fast = RADIO_SQL_FAST_CARRIER;
 	radio_sm_set_settings(&sm, &set, now);
+
+	// CTCSS loss must persist across two fast reads while the carrier stays strong. One missing read followed by the
+	// tone again is a decoder wobble and stays open.
+	req(RREQ_TONE, radio_tone_arg(RADIO_TONE_RX, (subtone_t){ TONE_CTCSS, 1000 }));
+	CHECK(sm.view.ch.rx_tone.type == TONE_CTCSS && sm.view.ch.rx_tone.value == 1000);
+	rx_signal(thr - 10, true);
+	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
+	CHECK(sm.view.state == RS_RX && hw.audio && sm.sql_rssi == -80);
+	set.sql_fast = RADIO_SQL_FAST_STE;
+	radio_sm_set_settings(&sm, &set, now);
+	hw.st.tone_ok = false;
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio && sm.sql_ste_ctcss_off == 1);
+	hw.st.tone_ok = true;
+	radio_sm_sql_fast(&sm, now);
+	CHECK(hw.audio && sm.sql_ste_ctcss_off == 0);
+	hw.st.tone_ok = false;
+	radio_sm_sql_fast(&sm, now);
+	radio_sm_sql_fast(&sm, now + RADIO_SQL_FAST_MS);
+	CHECK(!hw.audio && sm.view.state == RS_RX && sm.sql_ste_ctcss_off == RADIO_SQL_STE_CTCSS_OFF_READS);
+	set.sql_fast = RADIO_SQL_FAST_CARRIER;
+	radio_sm_set_settings(&sm, &set, now);
+	CHECK(hw.audio && !sm.sql_mute && sm.sql_ste_ctcss_off == 0);
 
 	set.sql_fast = RADIO_SQL_FAST_AGGRESSIVE;
 	radio_sm_set_settings(&sm, &set, now);

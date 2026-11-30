@@ -777,7 +777,7 @@ Checked on the radio by hand (2026-10-30): 10 ppm moved the carrier 4400 Hz, as 
 | CSS and squelch status | 0x0C | b1 the chip's own squelch state; b10 primary CTCSS detected; b11 second/tail CTCSS detected; b14 DCS normal, b15 DCS inverted. Polled; nothing to clear. Fast squelch reads b1 only while an enabled fast mode has FM reception open. The datasheet puts the CSS results in 0x60. The chip does not decode CTCSS phase reversal |
 
 Receive sequences. CTCSS: 0x07 = the tone word, 0x07 = 0x21CE, 0x52, then 0x51. DCS: 0x07 = 0x0AD7 and
-0x2AD7, the two 0x08 halves, then 0x51. Off: 0x07 = 0x0470, 0x07 = 0x21CE, 0x51 = 0.
+0x2AD7, the two 0x08 halves, 0x52, then 0x51. Off: 0x07 = 0x0470, 0x07 = 0x21CE, 0x51 = 0.
 
 The C7000 does the FM modulation (two-point, `modem-hrc7000.md`) and makes the TX sub-audio. Receive tones come from
 the FD6818: the speaker switch (PTB15) takes the FD6818's audio away from the C7000's ADC in FM receive, so the C7000's
