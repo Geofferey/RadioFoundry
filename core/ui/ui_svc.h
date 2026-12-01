@@ -473,6 +473,16 @@ typedef enum {
 	UI_SET_SQL_OPEN_LEAD,
 	// RAM-only quiet amplifier hold for hardware testing (radio_settings_t.sql_quiet_hold_ms)
 	UI_SET_SQL_QUIET_HOLD,
+	// RAM-only bench knobs for the between-poll cut (CONFIG_SQL_TUNE; radio_settings_t.sql_tune_*). The ids are
+	// here whether or not the build has the rows, so the ones after them keep their numbers
+	UI_SET_SQL_CUT_MASK,
+	UI_SET_SQL_RSSI_DB,
+	UI_SET_SQL_PAIR_DB,
+	UI_SET_SQL_STE_DB,
+	UI_SET_SQL_CTCSS_READS,
+	UI_SET_SQL_TONE_OFF_POLLS,
+	UI_SET_SQL_QUIET_DB,
+	UI_SET_SQL_QUIET_MS,
 	UI_SET_COUNT
 } ui_setting_t;
 

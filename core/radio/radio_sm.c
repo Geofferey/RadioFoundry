@@ -216,6 +216,16 @@ void radio_settings_default(radio_settings_t *s)
 	uint32_t quiet_hold = board.audio != NULL ? board.audio->speaker_hang_ms : 0;
 	s->sql_quiet_hold_ms =
 		(uint16_t)(quiet_hold > RADIO_SQL_QUIET_HOLD_MAX_MS ? RADIO_SQL_QUIET_HOLD_MAX_MS : quiet_hold);
+#if CONFIG_SQL_TUNE
+	s->sql_tune_mask = RADIO_SQL_CUT_ALL;
+	s->sql_tune_rssi_db = RADIO_SQL_FAST_RSSI_DB;
+	s->sql_tune_pair_db = RADIO_SQL_FAST_PAIR_DB;
+	s->sql_tune_ste_db = RADIO_SQL_STE_CARRIER_DB;
+	s->sql_tune_ctcss_reads = RADIO_SQL_STE_CTCSS_OFF_READS;
+	s->sql_tune_tone_off_polls = RADIO_TONE_OFF_POLLS;
+	s->sql_tune_quiet_db = 6;	// a carrier with nothing on it reads well under the close line
+	s->sql_tune_quiet_ms = 400;	// longer than a speech gap, shorter than a repeater's hang
+#endif
 }
 
 static void activity(radio_sm_t *sm, uint32_t now_ms)
@@ -614,6 +624,18 @@ static bool tone_needed(const radio_sm_t *sm)
 	return sm->view.ch.rx_tone.type != TONE_NONE && sm->view.ch.mode == RADIO_MODE_FM;
 }
 
+// How many missing polls call the tone gone. It is also how long a fast STE tone-end reading stays available: that
+// reading wants the raw flag down while the debounced one is still up (radio_sm_sql_fast)
+static uint8_t tone_off_polls(const radio_sm_t *sm)
+{
+#if CONFIG_SQL_TUNE
+	return sm->set.sql_tune_tone_off_polls;
+#else
+	(void)sm;
+	return RADIO_TONE_OFF_POLLS;
+#endif
+}
+
 static void follow_tone(radio_sm_t *sm, bool raw)
 {
 	bool needed = tone_needed(sm);
@@ -625,7 +647,7 @@ static void follow_tone(radio_sm_t *sm, bool raw)
 		return;
 	}
 	sm->tone_count++;
-	if (!needed || sm->tone_count >= (raw ? RADIO_TONE_ON_POLLS : RADIO_TONE_OFF_POLLS)) {
+	if (!needed || sm->tone_count >= (raw ? RADIO_TONE_ON_POLLS : tone_off_polls(sm))) {
 		sm->view.tone_ok = raw;
 		sm->tone_count = 0;
 		changed(sm);
@@ -8011,6 +8033,18 @@ static void clamp_settings(radio_settings_t *s)
 	if (s->sql_quiet_hold_ms > RADIO_SQL_QUIET_HOLD_MAX_MS) {
 		s->sql_quiet_hold_ms = RADIO_SQL_QUIET_HOLD_MAX_MS;
 	}
+#if CONFIG_SQL_TUNE
+	s->sql_tune_mask &= RADIO_SQL_CUT_MAX;
+	if (s->sql_tune_ctcss_reads == 0) {	// a reading that takes no confirming read at all is the raw flag
+		s->sql_tune_ctcss_reads = 1;
+	}
+	if (s->sql_tune_tone_off_polls == 0) {	// the poll's debounce needs one missing poll to call a tone gone
+		s->sql_tune_tone_off_polls = 1;
+	}
+	if (s->sql_tune_quiet_ms > RADIO_SQL_TUNE_QUIET_MAX_MS) {
+		s->sql_tune_quiet_ms = RADIO_SQL_TUNE_QUIET_MAX_MS;
+	}
+#endif
 	if (s->roam_rssi_dbm < -125) {
 		s->roam_rssi_dbm = -125;
 	} else if (s->roam_rssi_dbm > -60) {
@@ -10224,6 +10258,9 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 			sm->close_count = 0;
 			sm->sql_chip_carrier = false;
 			sm->sql_ste_ctcss_off = 0;
+#if CONFIG_SQL_TUNE
+			sm->sql_loud_ms = now_ms;
+#endif
 			sm->sql_rssi = held_rssi(&st, sq, open_below);
 #if CONFIG_BEEP
 			if (sql_fast_eligible(sm) && board.radio->speaker_mute != NULL &&
@@ -10271,6 +10308,28 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	if (sm->speaker_open_lead) {
 		beep_warm(now_ms);	// the quiet receive path is up; power the amplifier for the lead
 	}
+#endif
+}
+
+// The held carrier with nothing modulating it (RADIO_SQL_CUT_QUIET). The noise reading measures what rides above
+// speech, so an unmodulated carrier sits well under the close line while a talking one does not. The reading waits
+// for sql_tune_quiet_ms of that, which outlasts the gap between words
+static bool quiet_carrier(radio_sm_t *sm, const radio_status_t *st, uint8_t close_line, bool carrier_held,
+			  uint32_t now_ms)
+{
+#if CONFIG_SQL_TUNE
+	if (!carrier_held || (int)st->noise + (int)sm->set.sql_tune_quiet_db >= (int)close_line) {
+		sm->sql_loud_ms = now_ms;
+		return false;
+	}
+	return now_ms - sm->sql_loud_ms >= sm->set.sql_tune_quiet_ms;
+#else
+	(void)sm;
+	(void)st;
+	(void)close_line;
+	(void)carrier_held;
+	(void)now_ms;
+	return false;
 #endif
 }
 
@@ -10322,14 +10381,23 @@ void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 	} else {
 		board.radio->status(&st);
 	}
+#if CONFIG_SQL_TUNE
+	uint8_t cut_mask = sm->set.sql_tune_mask, rssi_db = sm->set.sql_tune_rssi_db;
+	uint8_t pair_db = sm->set.sql_tune_pair_db, ste_db = sm->set.sql_tune_ste_db;
+	uint8_t ctcss_reads = sm->set.sql_tune_ctcss_reads;
+#else
+	const uint8_t cut_mask = RADIO_SQL_CUT_ALL, rssi_db = RADIO_SQL_FAST_RSSI_DB;
+	const uint8_t pair_db = RADIO_SQL_FAST_PAIR_DB, ste_db = RADIO_SQL_STE_CARRIER_DB;
+	const uint8_t ctcss_reads = RADIO_SQL_STE_CTCSS_OFF_READS;
+#endif
 	bool carrier_gone = sm->sql_chip_carrier && !st.carrier;
 	sm->sql_chip_carrier = sm->sql_chip_carrier || st.carrier;
 	bool held = sm->sql_rssi != INT16_MAX;	// the strength the squelch held at, for the reading that needs it
 	bool tone_off = !st.tone_ok && sm->view.tone_ok && tone_needed(sm);
 	uint8_t close_line = radio_sm_squelch_open_below(sm->view.squelch) + RADIO_SQL_HYST_DB;
 	// The strength on its own, or the pair: noise over the close line with the strength a little under it too
-	bool rssi_gone = held && (st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_RSSI_DB ||
-				  (st.noise >= close_line && st.rssi_dbm <= sm->sql_rssi - RADIO_SQL_FAST_PAIR_DB));
+	bool rssi_gone = held && (st.rssi_dbm <= sm->sql_rssi - rssi_db ||
+				  (st.noise >= close_line && st.rssi_dbm <= sm->sql_rssi - pair_db));
 	bool noisy = st.noise >= close_line + RADIO_SQL_AGGRESSIVE_CLOSE_DB;
 	bool aggressive = sm->set.sql_fast == RADIO_SQL_FAST_AGGRESSIVE;
 	bool ste_mode = sm->set.sql_fast == RADIO_SQL_FAST_STE;
@@ -10337,15 +10405,19 @@ void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 	bool ctcss = sm->view.ch.rx_tone.type == TONE_CTCSS;
 	if (!ste_mode || !ctcss || st.tone_ok) {
 		sm->sql_ste_ctcss_off = 0;
-	} else if (sm->sql_ste_ctcss_off < RADIO_SQL_STE_CTCSS_OFF_READS) {
+	} else if (sm->sql_ste_ctcss_off < ctcss_reads) {
 		sm->sql_ste_ctcss_off++;
 	}
-	bool carrier_held = held && st.rssi_dbm > sm->sql_rssi - RADIO_SQL_STE_CARRIER_DB;
-	bool dcs_end = dcs && tone_off && carrier_held;
-	bool ctcss_end = ctcss && tone_off && carrier_held &&
-			  sm->sql_ste_ctcss_off >= RADIO_SQL_STE_CTCSS_OFF_READS;
-	if (!(carrier_gone || rssi_gone || (ste_mode && (st.tone_tail || dcs_end || ctcss_end)) ||
-	      (aggressive && (tone_off || noisy)))) {
+	bool carrier_held = held && st.rssi_dbm > sm->sql_rssi - ste_db;
+	uint8_t cut = (carrier_gone ? RADIO_SQL_CUT_CARRIER : 0u) | (rssi_gone ? RADIO_SQL_CUT_RSSI : 0u);
+	if (ste_mode) {
+		cut |= (st.tone_tail ? RADIO_SQL_CUT_TAIL : 0u) |
+		       (dcs && tone_off && carrier_held ? RADIO_SQL_CUT_DCS : 0u) |
+		       (ctcss && tone_off && carrier_held && sm->sql_ste_ctcss_off >= ctcss_reads ?
+				RADIO_SQL_CUT_CTCSS : 0u) |
+		       (quiet_carrier(sm, &st, close_line, carrier_held, now_ms) ? RADIO_SQL_CUT_QUIET : 0u);
+	}
+	if (!((cut & cut_mask) != 0u || (aggressive && (tone_off || noisy)))) {
 		return;
 	}
 	sm->sql_mute = true;

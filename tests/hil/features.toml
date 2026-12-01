@@ -518,6 +518,10 @@ spec = "docs/spec/ui.md"
 switch = "BACKLIGHT_TEST"
 spec = "docs/testing/backlight-curve.md"
 
+[feature.sql_tune]
+switch = "SQL_TUNE"
+spec = "docs/testing/squelch-tail.md"
+
 [feature.ui_color]
 switch = "UI_COLOR"
 hardware = "a color display"

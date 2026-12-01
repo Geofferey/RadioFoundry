@@ -178,6 +178,9 @@
 #ifndef CONFIG_BACKLIGHT_TEST
 #define CONFIG_BACKLIGHT_TEST		0
 #endif
+#ifndef CONFIG_SQL_TUNE
+#define CONFIG_SQL_TUNE			1
+#endif
 #ifndef CONFIG_FONT_XL
 #define CONFIG_FONT_XL			1
 #endif

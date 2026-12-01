@@ -177,6 +177,24 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 										    : rs.backlight_dim_s;
 		return id == UI_SET_SQL_FAST ? rs.sql_fast : id == UI_SET_SQL_OPEN_LEAD ? rs.sql_open_lead_ms :
 		       id == UI_SET_SQL_QUIET_HOLD ? rs.sql_quiet_hold_ms : rs.rx_save != 0;
+#if CONFIG_SQL_TUNE
+	case UI_SET_SQL_CUT_MASK:
+	case UI_SET_SQL_RSSI_DB:
+	case UI_SET_SQL_PAIR_DB:
+	case UI_SET_SQL_STE_DB:
+	case UI_SET_SQL_CTCSS_READS:
+	case UI_SET_SQL_TONE_OFF_POLLS:
+	case UI_SET_SQL_QUIET_DB:
+	case UI_SET_SQL_QUIET_MS:
+		radio_get_settings(&rs);
+		return id == UI_SET_SQL_CUT_MASK	? rs.sql_tune_mask :
+		       id == UI_SET_SQL_RSSI_DB		? rs.sql_tune_rssi_db :
+		       id == UI_SET_SQL_PAIR_DB		? rs.sql_tune_pair_db :
+		       id == UI_SET_SQL_STE_DB		? rs.sql_tune_ste_db :
+		       id == UI_SET_SQL_CTCSS_READS	? rs.sql_tune_ctcss_reads :
+		       id == UI_SET_SQL_TONE_OFF_POLLS	? rs.sql_tune_tone_off_polls :
+		       id == UI_SET_SQL_QUIET_DB	? rs.sql_tune_quiet_db : rs.sql_tune_quiet_ms;
+#endif
 	case UI_SET_REPLY_S:
 		radio_get_settings(&rs);
 		return ui_svc_reply_shown(&rs);
@@ -446,6 +464,9 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_SQL_FAST:
 	case UI_SET_SQL_OPEN_LEAD:
 	case UI_SET_SQL_QUIET_HOLD:
+#if CONFIG_SQL_TUNE
+	case UI_SET_SQL_CUT_MASK ... UI_SET_SQL_QUIET_MS:
+#endif
 	case UI_SET_REPLY_S:
 	case UI_SET_TALK_PERMIT:
 	case UI_SET_SCAN_TONE:

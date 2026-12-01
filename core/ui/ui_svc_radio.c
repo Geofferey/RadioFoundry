@@ -507,6 +507,34 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		rs.sql_quiet_hold_ms =
 			(uint16_t)(v16 > RADIO_SQL_QUIET_HOLD_MAX_MS ? RADIO_SQL_QUIET_HOLD_MAX_MS : v16);
 		break;
+#if CONFIG_SQL_TUNE
+	// The radio core clamps each of these (radio_sm settings_clamp)
+	case UI_SET_SQL_CUT_MASK:
+		rs.sql_tune_mask = (uint8_t)(v16 & RADIO_SQL_CUT_MAX);
+		break;
+	case UI_SET_SQL_RSSI_DB:
+		rs.sql_tune_rssi_db = (uint8_t)(v16 > 40 ? 40 : v16);
+		break;
+	case UI_SET_SQL_PAIR_DB:
+		rs.sql_tune_pair_db = (uint8_t)(v16 > 20 ? 20 : v16);
+		break;
+	case UI_SET_SQL_STE_DB:
+		rs.sql_tune_ste_db = (uint8_t)(v16 > 40 ? 40 : v16);
+		break;
+	case UI_SET_SQL_CTCSS_READS:
+		rs.sql_tune_ctcss_reads = (uint8_t)(v16 > 20 ? 20 : v16);
+		break;
+	case UI_SET_SQL_TONE_OFF_POLLS:
+		rs.sql_tune_tone_off_polls = (uint8_t)(v16 > 40 ? 40 : v16);
+		break;
+	case UI_SET_SQL_QUIET_DB:
+		rs.sql_tune_quiet_db = (uint8_t)(v16 > 30 ? 30 : v16);
+		break;
+	case UI_SET_SQL_QUIET_MS:
+		rs.sql_tune_quiet_ms =
+			(uint16_t)(v16 > RADIO_SQL_TUNE_QUIET_MAX_MS ? RADIO_SQL_TUNE_QUIET_MAX_MS : v16);
+		break;
+#endif
 	case UI_SET_REPLY_S:		// 0..30 s. The value shown for "the codeplug's" (at start-up) keeps it so
 		if (value != ui_svc_reply_shown(&rs)) {
 			rs.reply_s = value >= 0 && value <= 30 ? (uint8_t)value : RADIO_REPLY_CODEPLUG;

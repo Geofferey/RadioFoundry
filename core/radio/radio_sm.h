@@ -353,6 +353,9 @@ typedef struct {
 	uint32_t speaker_open_ms;	// when that quiet lead began
 	bool sql_chip_carrier;		// the receiver's own carrier indicator was asserted during this reception
 	uint8_t sql_ste_ctcss_off;	// consecutive fast reads without the configured CTCSS tone
+#if CONFIG_SQL_TUNE
+	uint32_t sql_loud_ms;		// the last fast read with modulation on the held carrier (RADIO_SQL_CUT_QUIET)
+#endif
 	uint8_t tone_count;		// polls in a row disagreeing with view.tone_ok (debounce)
 	int16_t rssi_published;
 	int16_t sql_rssi;		// the signal strength on the last poll the squelch held (close_need)

@@ -138,12 +138,40 @@ typedef struct {
 	uint8_t sql_fast;	// radio_sql_fast_t: the between-poll FM speaker cut
 	uint8_t sql_open_lead_ms;	// quiet speaker-path lead at the start of an enabled fast FM reception
 	uint16_t sql_quiet_hold_ms;	// quiet amplifier hold after the last activity
+#if CONFIG_SQL_TUNE
+	// Bench knobs for the between-poll cut, each the runtime stand-in for the constant named after it. RAM only,
+	// back to the constant at boot (docs/testing/squelch-tail.md)
+	uint8_t sql_tune_mask;		// the readings allowed to cut: RADIO_SQL_CUT_*
+	uint8_t sql_tune_rssi_db;	// RADIO_SQL_FAST_RSSI_DB
+	uint8_t sql_tune_pair_db;	// RADIO_SQL_FAST_PAIR_DB
+	uint8_t sql_tune_ste_db;	// RADIO_SQL_STE_CARRIER_DB
+	uint8_t sql_tune_ctcss_reads;	// RADIO_SQL_STE_CTCSS_OFF_READS
+	uint8_t sql_tune_tone_off_polls;	// RADIO_TONE_OFF_POLLS
+	uint8_t sql_tune_quiet_db;	// RADIO_SQL_CUT_QUIET: noise this far under the close line counts as quiet
+	uint16_t sql_tune_quiet_ms;	// ... and must stay there this long before the reading fires
+#endif
 } radio_settings_t;
 
 #define RADIO_SQL_FAST_MS		2u
 #define RADIO_SQL_OPEN_LEAD_MAX_MS	100u
 #define RADIO_SQL_QUIET_HOLD_MAX_MS	5000u
 #define RADIO_SQL_QUIET_HOLD_STEP_MS	100u
+
+// The readings radio_sm_sql_fast() can cut a reception on. Each stands alone: the cut takes the first that fires, and
+// radio_settings_t.sql_tune_mask selects which are allowed to (CONFIG_SQL_TUNE; without it, all of RADIO_SQL_CUT_ALL)
+#define RADIO_SQL_CUT_CARRIER	0x01u	// the receiver's own carrier indicator fell after being asserted
+#define RADIO_SQL_CUT_RSSI	0x02u	// signal strength collapsed, alone or paired with noise over the close line
+#define RADIO_SQL_CUT_TAIL	0x04u	// the receiver's turn-off-signal detector (STE)
+#define RADIO_SQL_CUT_DCS	0x08u	// DCS ended while the carrier was still held (STE)
+#define RADIO_SQL_CUT_CTCSS	0x10u	// CTCSS ended while the carrier was still held (STE)
+// The held carrier went quiet: the sender stopped modulating it, which a repeater does at its own input's drop, some
+// way before its carrier goes. Needs no sub-audio decode, so it is the one reading a short repeater tail leaves time
+// for; a speech pause longer than sql_tune_quiet_ms also fires it, and the next poll reopens
+#define RADIO_SQL_CUT_QUIET	0x20u
+#define RADIO_SQL_CUT_ALL	0x1Fu	// the readings on by default: QUIET is asked for
+#define RADIO_SQL_CUT_MAX	0x3Fu
+#define RADIO_SQL_TUNE_QUIET_MAX_MS	2000u
+#define RADIO_SQL_TUNE_QUIET_STEP_MS	50u
 
 // radio_settings_t.bcast_step: 200 kHz between the odd tenths (88.1, 88.3 MHz: the broadcast channels of the
 // Americas), or every 100 kHz. Either way a frequency typed in may be any 100 kHz point

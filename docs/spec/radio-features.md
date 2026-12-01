@@ -311,6 +311,11 @@ Settings > Talk & listen > Fast squelch controls `radio_sm_sql_fast()`. The sele
 | STE | Carrier behavior plus an earlier cut when the receiver detects the configured sub-audio turn-off signal. On an FD6818, its second detector recognizes 55 Hz after CTCSS or the steady 134.4 Hz turn-off tone after DCS. Loss of DCS also counts while carrier strength remains within `RADIO_SQL_STE_CARRIER_DB` (10 dB) of the held reading. CTCSS loss counts there after `RADIO_SQL_STE_CTCSS_OFF_READS` (2) consecutive fast reads, rejecting a single decoder dropout. A tone loss after the carrier falls farther does not cause an STE cut |
 | Aggressive | Carrier mode plus a raw RX tone loss or noise at least `RADIO_SQL_AGGRESSIVE_CLOSE_DB` (10 dB) over the close line. This can cut valid audio when a tone decoder drops out or speech raises the noise reading |
 
+Each reading stands alone and the cut takes the first that fires. A build with `CONFIG_SQL_TUNE` adds rows that select
+which readings are allowed to and move their thresholds, for measuring a sender's tail on the radio
+([squelch-tail.md](../testing/squelch-tail.md)); it also adds a reading of its own, the held carrier with nothing
+modulating it, which is off until asked for. Those rows are RAM only and reset to the constants at boot.
+
 The fast step changes only the speaker mute. The squelch state, tone debounce, voice-peak hold and LEDs remain on the
 poll cadence. The `speaker_fast_route` hook selects a board's Fast speaker path while an enabled mode is selected, so
 the path stays prepared between receptions. A board with `speaker_open_lead_ms` begins every enabled Fast squelch

@@ -6878,6 +6878,26 @@ static const set_item_t s_talk[] = {
 		RADIO_SQL_OPEN_LEAD_MAX_MS, RADIO_SQL_FAST_MS, " ms"),
 	NUMBER(TRX(SET_LABEL_FAST_QUIET_HOLD, "Fast quiet hold"), "speaker pop amplifier test", UI_SET_SQL_QUIET_HOLD,
 		0, RADIO_SQL_QUIET_HOLD_MAX_MS, RADIO_SQL_QUIET_HOLD_STEP_MS, " ms"),
+#if CONFIG_SQL_TUNE
+	// Bench knobs for the squelch tail (docs/testing/squelch-tail.md). The mask is the sum of the readings allowed
+	// to cut: 1 carrier, 2 level, 4 turn-off tone, 8 DCS end, 16 CTCSS end, 32 quiet carrier
+	NUMBER(TRX(SET_LABEL_FAST_CUT_MASK, "Fast cut mask"), "squelch tail test readings", UI_SET_SQL_CUT_MASK, 0,
+		RADIO_SQL_CUT_MAX, 1, NULL),
+	NUMBER(TRX(SET_LABEL_FAST_LEVEL_DROP, "Fast level drop"), "squelch tail test", UI_SET_SQL_RSSI_DB, 1, 40, 1,
+		" dB"),
+	NUMBER(TRX(SET_LABEL_FAST_PAIR_MARGIN, "Fast pair margin"), "squelch tail test", UI_SET_SQL_PAIR_DB, 0, 20, 1,
+		" dB"),
+	NUMBER(TRX(SET_LABEL_STE_CARRIER_WINDOW, "STE carrier window"), "squelch tail test", UI_SET_SQL_STE_DB, 0, 40,
+		1, " dB"),
+	NUMBER(TRX(SET_LABEL_STE_CTCSS_READS, "STE CTCSS reads"), "squelch tail test", UI_SET_SQL_CTCSS_READS, 1, 20, 1,
+		NULL),
+	NUMBER(TRX(SET_LABEL_STE_TONE_OFF_POLLS, "Tone off polls"), "squelch tail test", UI_SET_SQL_TONE_OFF_POLLS, 1,
+		40, 1, NULL),
+	NUMBER(TRX(SET_LABEL_STE_QUIET_DEPTH, "STE quiet depth"), "squelch tail test", UI_SET_SQL_QUIET_DB, 0, 30, 1,
+		" dB"),
+	NUMBER(TRX(SET_LABEL_STE_QUIET_TIME, "STE quiet time"), "squelch tail test", UI_SET_SQL_QUIET_MS, 0,
+		RADIO_SQL_TUNE_QUIET_MAX_MS, RADIO_SQL_TUNE_QUIET_STEP_MS, " ms"),
+#endif
 #if CONFIG_VFO
 	LIST(TRN(SET_LABEL_VFO_STEP, "VFO step"), "frequency tuning channel spacing", UI_SET_VFO_STEP, v_step, n_step),
 #endif
