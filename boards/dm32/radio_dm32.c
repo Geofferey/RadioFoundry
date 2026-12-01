@@ -820,7 +820,7 @@ static void speaker_warm(bool on)
 	}
 }
 
-#define DM32_SPEAKER_HANG_MS	500u
+#define DM32_SPEAKER_HANG_MS	900u
 const hal_audio_t dm32_audio = { HRC_AUDIO_PCM_OPS, .speaker_warm = speaker_warm,
 				 .speaker_hang_ms = DM32_SPEAKER_HANG_MS };
 #endif
@@ -990,7 +990,7 @@ const hal_radio_t dm32_radio = {
 	.speaker_mute = speaker_mute,
 	.speaker_mute_fast_only = true,
 	.speaker_fast_route = speaker_fast_route,
-	.speaker_open_lead_ms = 2,
+	.speaker_open_lead_ms = 14,
 	.volume = NULL,
 #if CONFIG_REF_TRIM
 	.ref_trim = ref_trim,

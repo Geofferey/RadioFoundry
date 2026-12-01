@@ -316,7 +316,7 @@ poll cadence. The `speaker_fast_route` hook selects a board's Fast speaker path 
 the path stays prepared between receptions. A board with `speaker_open_lead_ms` begins every enabled Fast squelch
 reception on its quiet source, powers the amplifier there,
 and opens its live receiver audio after the **Fast open lead** setting. The setting has
-2 ms resolution, ranges from 0 to 20 ms, and resets to the board's default at boot. Zero opens directly. Off bypasses
+2 ms resolution, ranges from 0 to 100 ms, and resets to the board's default at boot. Zero opens directly. Off bypasses
 the lead. **Fast quiet hold** controls how long the existing amplifier hold remains on that quiet source after the
 last key, PTT, reception or beep. It has 100 ms resolution, ranges from 0 to 5000 ms, resets to the board's default at
 boot, and releases the hold at zero. The opening preparation does not depend on that hold surviving from a previous

@@ -141,7 +141,7 @@ typedef struct {
 } radio_settings_t;
 
 #define RADIO_SQL_FAST_MS		2u
-#define RADIO_SQL_OPEN_LEAD_MAX_MS	20u
+#define RADIO_SQL_OPEN_LEAD_MAX_MS	100u
 #define RADIO_SQL_QUIET_HOLD_MAX_MS	5000u
 #define RADIO_SQL_QUIET_HOLD_STEP_MS	100u
 
