@@ -163,6 +163,8 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 	case UI_SET_BACKLIGHT_S:
 	case UI_SET_BATTERY_SAVER:
 	case UI_SET_SQL_FAST:
+	case UI_SET_SQL_OPEN_LEAD:
+	case UI_SET_SQL_QUIET_HOLD:
 		radio_get_settings(&rs);
 		if (id == UI_SET_KEY_TONES)
 			return rs.key_beep;
@@ -173,7 +175,8 @@ static __attribute__((noinline)) int32_t setting_get_radio(uint8_t id)
 		if (id == UI_SET_BACKLIGHT_S)	// < 0: dims, never goes off
 			return rs.backlight_off_s == 0 && rs.backlight_dim_s != 0 ? -(int32_t)rs.backlight_dim_s
 										    : rs.backlight_dim_s;
-		return id == UI_SET_SQL_FAST ? rs.sql_fast : rs.rx_save != 0;
+		return id == UI_SET_SQL_FAST ? rs.sql_fast : id == UI_SET_SQL_OPEN_LEAD ? rs.sql_open_lead_ms :
+		       id == UI_SET_SQL_QUIET_HOLD ? rs.sql_quiet_hold_ms : rs.rx_save != 0;
 	case UI_SET_REPLY_S:
 		radio_get_settings(&rs);
 		return ui_svc_reply_shown(&rs);
@@ -441,6 +444,8 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_BACKLIGHT_S:
 	case UI_SET_BATTERY_SAVER:
 	case UI_SET_SQL_FAST:
+	case UI_SET_SQL_OPEN_LEAD:
+	case UI_SET_SQL_QUIET_HOLD:
 	case UI_SET_REPLY_S:
 	case UI_SET_TALK_PERMIT:
 	case UI_SET_SCAN_TONE:

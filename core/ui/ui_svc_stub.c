@@ -234,11 +234,25 @@ bool ui_svc_ram_set(uint8_t id, int32_t value)
 }
 
 static int32_t sql_fast = RADIO_SQL_FAST_CARRIER;
-WEAK int32_t ui_svc_setting_get(uint8_t id) { return id == UI_SET_SQL_FAST ? sql_fast : ui_svc_ram_get(id); }
+static int32_t sql_open_lead;
+static int32_t sql_quiet_hold;
+WEAK int32_t ui_svc_setting_get(uint8_t id)
+{
+	return id == UI_SET_SQL_FAST ? sql_fast : id == UI_SET_SQL_OPEN_LEAD ? sql_open_lead :
+	       id == UI_SET_SQL_QUIET_HOLD ? sql_quiet_hold : ui_svc_ram_get(id);
+}
 WEAK bool ui_svc_setting_set(uint8_t id, int32_t value)
 {
 	if (id == UI_SET_SQL_FAST) {
 		sql_fast = value;
+		return true;
+	}
+	if (id == UI_SET_SQL_OPEN_LEAD) {
+		sql_open_lead = value;
+		return true;
+	}
+	if (id == UI_SET_SQL_QUIET_HOLD) {
+		sql_quiet_hold = value;
 		return true;
 	}
 	return ui_svc_ram_set(id, value);

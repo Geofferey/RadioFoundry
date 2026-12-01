@@ -72,8 +72,9 @@ static struct {
 	bool keyed;		// between a tx() that keyed and the next tx_off()
 	bool rx_since_tx;	// an rx() since the last tx(): a retune ends a DMR keying (the boards disarm in rx())
 	bool audio;
+	bool speaker_fast;
 	bool speaker_muted;
-	int output_seq, audio_off_seq, mute_on_seq, green_off_seq, mute_calls;
+	int output_seq, audio_on_seq, audio_off_seq, mute_on_seq, mute_off_seq, green_off_seq, mute_calls;
 	bool led[2];
 	radio_status_t st;
 } hw;
@@ -130,9 +131,15 @@ static void r_status(radio_status_t *st)
 static void r_audio(bool on)
 {
 	hw.audio = on;
-	if (!on) {
+	if (on) {
+		hw.audio_on_seq = ++hw.output_seq;
+	} else {
 		hw.audio_off_seq = ++hw.output_seq;
 	}
+}
+static void r_speaker_fast_route(bool on)
+{
+	hw.speaker_fast = on;
 }
 static void r_speaker_mute(bool mute)
 {
@@ -140,6 +147,8 @@ static void r_speaker_mute(bool mute)
 	hw.speaker_muted = mute;
 	if (mute) {
 		hw.mute_on_seq = ++hw.output_seq;
+	} else {
+		hw.mute_off_seq = ++hw.output_seq;
 	}
 }
 // FM TX tone and its Morse keying (the hotspot's CW ID): every change logged with the time
@@ -1418,6 +1427,87 @@ static void test_squelch_fast_mute(void)
 	req(RREQ_CLEAR_TEMP, 0);
 }
 
+// A board with an opening lead gets every enabled Fast squelch reception on its quiet path before receive audio is
+// exposed. The lead itself makes no receiver status read. Off keeps the direct opening sequence.
+static void test_squelch_fast_open_lead(void)
+{
+	setup_codeplug();
+	fake_radio.speaker_mute = r_speaker_mute;
+	fake_radio.speaker_mute_fast_only = true;
+	fake_radio.speaker_fast_route = r_speaker_fast_route;
+	fake_radio.speaker_open_lead_ms = RADIO_SQL_FAST_MS;
+	start();
+	uint8_t thr = radio_sm_squelch_open_below(RADIO_SQUELCH_DEFAULT);
+	CHECK(sm.set.sql_open_lead_ms == RADIO_SQL_FAST_MS);
+	CHECK(sm.set.sql_quiet_hold_ms == 0);
+	radio_settings_t set = sm.set;
+	set.sql_open_lead_ms = 6;
+	set.sql_quiet_hold_ms = 700;
+	radio_sm_set_settings(&sm, &set, now);
+	req(RREQ_RELOAD, 0);
+	CHECK(sm.set.sql_open_lead_ms == 6 && sm.set.sql_quiet_hold_ms == 700);
+	hw.output_seq = hw.audio_on_seq = hw.mute_on_seq = hw.mute_off_seq = 0;
+
+	rx_signal((uint8_t)(thr - 10), true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio && hw.speaker_fast && hw.speaker_muted && sm.sql_mute &&
+	      sm.speaker_open_lead);
+	CHECK(hw.mute_on_seq > 0 && hw.mute_on_seq < hw.audio_on_seq && radio_sm_sql_fast_active(&sm));
+	radio_sm_sql_fast(&sm, now + 5u);
+	CHECK(hw.speaker_muted && sm.speaker_open_lead);
+	radio_sm_sql_fast(&sm, now + 6u);
+	CHECK(hw.audio && hw.speaker_fast && !hw.speaker_muted && !sm.sql_mute && !sm.speaker_open_lead);
+	CHECK(hw.mute_off_seq > hw.audio_on_seq && radio_sm_sql_fast_active(&sm));
+
+	set.sql_open_lead_ms = 0;
+	radio_sm_set_settings(&sm, &set, now);
+	CHECK(sm.set.sql_open_lead_ms == 0 && !sm.speaker_open_lead);
+	rx_signal((uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB), true);
+	poll_for(RADIO_POLL_MS);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_IDLE && hw.speaker_fast && !hw.speaker_muted);
+	int mute_calls = hw.mute_calls;
+	rx_signal((uint8_t)(thr - 10), true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio && hw.speaker_fast && !hw.speaker_muted && !sm.sql_mute &&
+	      !sm.speaker_open_lead);
+	CHECK(hw.mute_calls == mute_calls && radio_sm_sql_fast_active(&sm));
+
+	set.sql_fast = RADIO_SQL_FAST_OFF;
+	radio_sm_set_settings(&sm, &set, now);
+	rx_signal((uint8_t)(thr + RADIO_SQL_HYST_DB + RADIO_SQL_FAST_CLOSE_DB), true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_IDLE && !hw.audio);
+	mute_calls = hw.mute_calls;
+	rx_signal((uint8_t)(thr - 10), true);
+	poll_for(RADIO_POLL_MS);
+	CHECK(sm.view.state == RS_RX && hw.audio && !hw.speaker_fast && !hw.speaker_muted && !sm.sql_mute &&
+	      !sm.speaker_open_lead);
+	CHECK(hw.mute_calls == mute_calls && !radio_sm_sql_fast_active(&sm));
+	set = sm.set;
+	set.sql_open_lead_ms = RADIO_SQL_OPEN_LEAD_MAX_MS + 1u;
+	set.sql_quiet_hold_ms = RADIO_SQL_QUIET_HOLD_MAX_MS + 1u;
+	radio_sm_set_settings(&sm, &set, now);
+	CHECK(sm.set.sql_open_lead_ms == RADIO_SQL_OPEN_LEAD_MAX_MS &&
+	      sm.set.sql_quiet_hold_ms == RADIO_SQL_QUIET_HOLD_MAX_MS);
+	boot();
+	CHECK(sm.set.sql_open_lead_ms == RADIO_SQL_FAST_MS && sm.set.sql_quiet_hold_ms == 0);
+	set = sm.set;
+	set.sql_fast = RADIO_SQL_FAST_CARRIER;
+	radio_sm_set_settings(&sm, &set, now);
+	req(RREQ_TONE, radio_tone_arg(RADIO_TONE_RX, (subtone_t){ TONE_CTCSS, 1000 }));
+	rx_signal((uint8_t)(thr - 10), true);
+	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1u));
+	CHECK(sm.view.state == RS_RX && hw.speaker_muted && sm.speaker_open_lead);
+	radio_sm_sql_fast(&sm, now + RADIO_SQL_FAST_MS);
+	CHECK(hw.audio && !hw.speaker_muted && !sm.speaker_open_lead);
+
+	fake_radio.speaker_mute = NULL;
+	fake_radio.speaker_mute_fast_only = false;
+	fake_radio.speaker_fast_route = NULL;
+	fake_radio.speaker_open_lead_ms = 0;
+}
+
 // Carrier mode leaves a raw tone loss to the debounce. Aggressive mode cuts on it for A/B testing, and changing the
 // mode clears a cut already in force.
 static void test_squelch_fast_tone_off(void)
@@ -1499,6 +1589,9 @@ static void test_squelch_fast_tone_off(void)
 	radio_sm_sql_fast(&sm, now);
 	radio_sm_sql_fast(&sm, now + RADIO_SQL_FAST_MS);
 	CHECK(!hw.audio && sm.view.state == RS_RX && sm.sql_ste_ctcss_off == RADIO_SQL_STE_CTCSS_OFF_READS);
+	// The fast cut lasts until the poll. Normal tone debounce controls any following untoned repeater audio.
+	poll_for(RADIO_POLL_MS);
+	CHECK(hw.audio && sm.view.state == RS_RX && !sm.sql_mute && sm.view.tone_ok);
 	set.sql_fast = RADIO_SQL_FAST_CARRIER;
 	radio_sm_set_settings(&sm, &set, now);
 	CHECK(hw.audio && !sm.sql_mute && sm.sql_ste_ctcss_off == 0);
@@ -1540,7 +1633,8 @@ static void test_squelch_fast_tone_off(void)
 	hw.mute_calls = 0;
 	poll_for(RADIO_POLL_MS);
 	CHECK(sm.view.state == RS_IDLE && !hw.audio);
-	CHECK(hw.audio_off_seq > 0 && hw.mute_on_seq == 0 && hw.mute_calls == 0 && !hw.speaker_muted);
+	CHECK(hw.audio_off_seq > 0 && hw.mute_on_seq == 0 && hw.mute_calls == 0 && !hw.speaker_fast &&
+	      !hw.speaker_muted);
 	rx_signal(thr - 10, true);
 	poll_for(RADIO_POLL_MS * (RADIO_TONE_ON_POLLS + 1));
 	CHECK(sm.view.state == RS_RX && hw.audio && !hw.speaker_muted);
@@ -5709,6 +5803,16 @@ static void test_ui_settings(void)
 	CHECK(ui_svc_setting_get(UI_SET_SQL_FAST) == RADIO_SQL_FAST_AGGRESSIVE &&
 	      sm.view.sql_fast == RADIO_SQL_FAST_AGGRESSIVE);
 	ui_svc_apply(UI_SET_SQL_FAST, RADIO_SQL_FAST_CARRIER);
+	CHECK(ui_svc_setting_get(UI_SET_SQL_OPEN_LEAD) == 0);
+	CHECK(ui_svc_setting_set(UI_SET_SQL_OPEN_LEAD, 6));
+	ui_svc_apply(UI_SET_SQL_OPEN_LEAD, 6);
+	CHECK(ui_svc_setting_get(UI_SET_SQL_OPEN_LEAD) == 6 && sm.set.sql_open_lead_ms == 6);
+	ui_svc_apply(UI_SET_SQL_OPEN_LEAD, 0);
+	CHECK(ui_svc_setting_get(UI_SET_SQL_QUIET_HOLD) == 0);
+	CHECK(ui_svc_setting_set(UI_SET_SQL_QUIET_HOLD, 700));
+	ui_svc_apply(UI_SET_SQL_QUIET_HOLD, 700);
+	CHECK(ui_svc_setting_get(UI_SET_SQL_QUIET_HOLD) == 700 && sm.set.sql_quiet_hold_ms == 700);
+	ui_svc_apply(UI_SET_SQL_QUIET_HOLD, 0);
 	// Backlight (EP): > 0 dims then goes off at 4x, 0 always on, < 0 dims after -value and never goes off
 	static const struct { int32_t v; uint16_t dim, off; int32_t back; } bl[] = {
 		{ 30, 30, 120, 30 }, { 0, 0, 0, 0 }, { -30, 30, 0, -30 },
@@ -12263,6 +12367,7 @@ int main(void)
 	test_vfo_step_auto();
 	test_squelch();
 	test_squelch_fast_mute();
+	test_squelch_fast_open_lead();
 	test_squelch_fast_tone_off();
 	test_squelch_voice_peak();
 	test_parked_kind();

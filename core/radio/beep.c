@@ -108,10 +108,12 @@ static uint8_t stall_polls;
 static uint8_t cb_lead;		// lead-in blocks played since the route turned on
 static uint8_t mix_lead;	// the voice stream's lead-in blocks for the pending pattern (beep_mix)
 static uint8_t mix_echo;	// blocks the mic may still hear the last mixed one (beep_mic_echo)
+static uint32_t speaker_hang_ms;
 
 void beep_init(const hal_audio_t *audio)
 {
 	aud = audio;
+	speaker_hang_ms = audio != NULL ? audio->speaker_hang_ms : 0;
 }
 
 // The amplifier held powered (beep_warm): since when, until when, and the last poll's time
@@ -131,13 +133,29 @@ static uint8_t lead_blocks(void)
 	return (uint8_t)(n == 0 ? 1u : n > LEAD_BLOCKS_MAX ? LEAD_BLOCKS_MAX : n);
 }
 
+void beep_set_speaker_hang_ms(uint32_t ms)
+{
+	speaker_hang_ms = ms;
+	if (!warm_on) {
+		return;
+	}
+	if (ms == 0) {
+		warm_on = false;
+		if (aud != NULL && aud->speaker_warm != NULL) {
+			aud->speaker_warm(false);
+		}
+		return;
+	}
+	warm_until = last_now + ms;
+}
+
 void beep_warm(uint32_t now_ms)
 {
 	last_now = now_ms;
-	if (aud == NULL || aud->speaker_warm == NULL || aud->speaker_hang_ms == 0) {
+	if (aud == NULL || aud->speaker_warm == NULL || speaker_hang_ms == 0) {
 		return;
 	}
-	warm_until = now_ms + aud->speaker_hang_ms;
+	warm_until = now_ms + speaker_hang_ms;
 	if (!warm_on) {
 		warm_on = true;
 		warm_since = now_ms;

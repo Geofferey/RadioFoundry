@@ -6872,6 +6872,10 @@ static const set_item_t s_talk[] = {
 	NUMBER(TRN(SET_LABEL_DEFAULT_SQUELCH, "Default squelch"), NULL, UI_SET_SQUELCH, 0, 9, 1, NULL),
 	LIST(TRN(SET_LABEL_FAST_SQUELCH, "Fast squelch"), "tail pop noise carrier", UI_SET_SQL_FAST, v_sql_fast,
 		n_sql_fast),
+	NUMBER(TRX(SET_LABEL_FAST_OPEN_LEAD, "Fast open lead"), "speaker pop quiet test", UI_SET_SQL_OPEN_LEAD, 0,
+		RADIO_SQL_OPEN_LEAD_MAX_MS, RADIO_SQL_FAST_MS, " ms"),
+	NUMBER(TRX(SET_LABEL_FAST_QUIET_HOLD, "Fast quiet hold"), "speaker pop amplifier test", UI_SET_SQL_QUIET_HOLD,
+		0, RADIO_SQL_QUIET_HOLD_MAX_MS, RADIO_SQL_QUIET_HOLD_STEP_MS, " ms"),
 #if CONFIG_VFO
 	LIST(TRN(SET_LABEL_VFO_STEP, "VFO step"), "frequency tuning channel spacing", UI_SET_VFO_STEP, v_step, n_step),
 #endif
@@ -7111,6 +7115,8 @@ static bool set_hidden(const set_item_t *s)
 #endif
 	if (s->type != ST_ACTION && s->id == UI_SET_REF_TRIM)
 		return !(feats() & UI_FEAT_REF_TRIM);	// only a radio whose board has the trim
+	if (s->type != ST_ACTION && (s->id == UI_SET_SQL_OPEN_LEAD || s->id == UI_SET_SQL_QUIET_HOLD))
+		return !(feats() & UI_FEAT_SQL_OPEN_LEAD);
 	return !board_has_battery() && s->type != ST_ACTION &&
 	       (s->id == UI_SET_BATTERY_SAVER || s->id == UI_SET_LOW_BATTERY);
 }

@@ -1137,6 +1137,13 @@ static void test_beep_module(void)
 	CHECK(beep_warm_on() && warm_state);
 	beep_service(false, 6500);
 	CHECK(!beep_warm_on() && !warm_state);
+	// The runtime control replaces the board's hold and can release an active hold immediately
+	beep_set_speaker_hang_ms(1000);
+	beep_warm(7000);
+	beep_service(false, 7999);
+	CHECK(beep_warm_on() && warm_state);
+	beep_set_speaker_hang_ms(0);
+	CHECK(!beep_warm_on() && !warm_state);
 }
 
 // ---- through the radio core ----

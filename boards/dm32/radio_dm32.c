@@ -116,7 +116,9 @@ static uint16_t last_rssi_raw, last_noise_raw;
 static bool pcm_on;		// a beep or DMR voice plays through the codec
 static bool rx_audio;		// the squelch is open (the radio's audio hook)
 static bool spk_muted;		// the core's fast speaker-mute state
-static bool amp_warm;		// the amplifier powered after FM reception with the quiet codec source selected
+static bool fm_fast;		// enabled Fast squelch receives FM through the codec without switching the speaker source
+static bool amp_warm;		// the amplifier powered after FM reception with its speaker path muted
+static bool amp_warm_requested;	// an amplifier hold waiting for an open FM receive path
 static bool asleep;		// the receiver is powered down between listen windows (rx_sleep)
 static bool aprs_listen;	// APRS takes the HR_C7000's FM audio (aprs_listen_route)
 static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modulator (afsk_tx_route)
@@ -730,15 +732,20 @@ static void status_fast(radio_status_t *st)
 // (AUDIO_CONTROL b6) and the codec instead
 static void speaker_source(void)
 {
-	// A fast mute and a closed squelch select the quiet codec source
 	bool fm_open = mode == RADIO_MODE_FM && !transmitting && !pcm_on && rx_audio && !spk_muted;
 	bool analog = fm_open && !aprs_listen;
+	if (fm_fast) {
+		analog = false;
+	}
 	hrc_pin_write(PIN_SPK_SOURCE, analog);
 	if (!transmitting) {
 		hrc_pin_write(PIN_MIC_PATH, !analog);
 	}
 	if (mode == RADIO_MODE_FM && !transmitting) {
 		bool play = fm_open && aprs_listen;
+		if (fm_fast) {
+			play = fm_open;
+		}
 		uint32_t s = hrc_irq_save();	// the AUDIO_CONTROL shadow is shared with the audio task
 		hrc7000_audio_bits(&modem, play ? C7_AUDIO_FM_PLAY : 0, play ? 0 : C7_AUDIO_FM_PLAY);
 		hrc_irq_restore(s);
@@ -762,16 +769,19 @@ static void aprs_listen_route(bool on)
 }
 #endif
 
-// The core's fast mute (hal_radio_t.speaker_mute): a warm amplifier selects the quiet codec source while it stays
-// powered. RF B also closes the FD6818 receive-audio gate. Other cases mute with the amplifier.
+// Select the codec speaker source for Fast FM before a reception opens
+static void speaker_fast_route(bool on)
+{
+	fm_fast = on;
+	speaker_source();
+}
+
+// Fast FM cuts codec playback without moving the speaker source or amplifier
 static void speaker_mute(bool mute)
 {
 	spk_muted = mute;
 	if (rx_audio) {
-		if (amp_warm && mode == RADIO_MODE_FM && !transmitting) {
-			if (rf_b) {
-				fd6818_write(&fd, FD_REG_RX_GATE, mute ? FD_RX_GATE_CLOSED : FD_RX_GATE_OPEN);
-			}
+		if (mode == RADIO_MODE_FM && !transmitting) {
 			speaker_source();
 		} else {
 			amp(AMP_RADIO, !mute);
@@ -787,20 +797,24 @@ static void amp(uint8_t who, bool on)
 	hrc_irq_restore(s);
 }
 
+// Apply a requested amplifier hold once an FM reception has opened its muted speaker path
+static void speaker_warm_apply(void)
+{
+	if (!amp_warm_requested || !rx_audio || amp_warm) {
+		return;
+	}
+	amp_warm = true;
+	amp(AMP_WARM, true);
+}
+
 #if CONFIG_DMR
-// The amplifier hang starts only during an FM reception and keeps the quiet codec source powered after it closes
+// The amplifier hang starts only during an FM reception and keeps its muted speaker path powered after it closes
 static void speaker_warm(bool on)
 {
-	if (on && !rx_audio) {
-		return;
-	}
-	if (on == amp_warm) {
-		return;
-	}
+	amp_warm_requested = on;
 	if (on) {
-		amp_warm = true;
-		amp(AMP_WARM, true);
-	} else {
+		speaker_warm_apply();
+	} else if (amp_warm) {
 		amp(AMP_WARM, false);
 		amp_warm = false;
 	}
@@ -822,13 +836,17 @@ static void audio(bool on)
 	// Closed during a transmission too: a speaker closed while transmitting would leave 0x28 open through the receive
 	// that follows, until the squelch opens and closes again
 	if (rf_b && mode == RADIO_MODE_FM && (!on || !transmitting)) {
-		fd6818_write(&fd, FD_REG_RX_GATE, on && !spk_muted ? FD_RX_GATE_OPEN : FD_RX_GATE_CLOSED);
+		// Fast FM opens the receiver feed during its silent lead; codec playback remains off until the mute releases
+		fd6818_write(&fd, FD_REG_RX_GATE, on && (fm_fast || !spk_muted) ? FD_RX_GATE_OPEN : FD_RX_GATE_CLOSED);
 	}
 	if (!on) {
 		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
 	}
 	speaker_source();
-	if (on && !spk_muted) {
+	if (on && spk_muted) {
+		speaker_warm_apply();
+	}
+	if (on) {
 		amp(AMP_RADIO, true);
 	}
 }
@@ -971,6 +989,8 @@ const hal_radio_t dm32_radio = {
 	.audio = audio,
 	.speaker_mute = speaker_mute,
 	.speaker_mute_fast_only = true,
+	.speaker_fast_route = speaker_fast_route,
+	.speaker_open_lead_ms = 2,
 	.volume = NULL,
 #if CONFIG_REF_TRIM
 	.ref_trim = ref_trim,

@@ -52,10 +52,6 @@
 // far above the close line (open threshold + RADIO_SQL_HYST_DB) closes after one poll, which halves the squelch tail
 // (radio-features.md 3.5)
 #define RADIO_SQL_FAST_CLOSE_DB	12
-// The enabled fast squelch mode reads status between polls this often. Only the speaker moves; the squelch state and
-// holds stay on the poll's cadence, and the poll lets audio back if the squelch holds. It costs one status read each
-// period while an ordinary FM squelch is open, and none while it is closed
-#define RADIO_SQL_FAST_MS	2
 // Carrier and aggressive modes cut when strength falls this far under the last poll that held the squelch
 #define RADIO_SQL_FAST_RSSI_DB	20
 // Either reading alone has to wait to be sure: the noise for RADIO_SQL_FAST_CLOSE_DB over the line, the strength for
@@ -353,6 +349,8 @@ typedef struct {
 	uint32_t tx_start_ms;
 	uint8_t close_count;		// polls in a row above the close threshold
 	bool sql_mute;			// radio_sm_sql_fast cut the speaker between polls; the next poll decides again
+	bool speaker_open_lead;		// a fast FM reception is settling on the quiet speaker path
+	uint32_t speaker_open_ms;	// when that quiet lead began
 	bool sql_chip_carrier;		// the receiver's own carrier indicator was asserted during this reception
 	uint8_t sql_ste_ctcss_off;	// consecutive fast reads without the configured CTCSS tone
 	uint8_t tone_count;		// polls in a row disagreeing with view.tone_ok (debounce)
@@ -366,6 +364,7 @@ typedef struct {
 #endif
 	int8_t audio_out;		// last speaker / LED settings sent to the board, -1 = not yet
 	int8_t speaker_mute_out;	// last speaker_mute sent to the board, -1 = not yet
+	int8_t speaker_fast_out;	// last speaker_fast_route sent to the board, -1 = not yet
 #if CONFIG_BCAST_FM
 	bool bcast_on;			// the broadcast receiver is powered (radio_bcast.h)
 	int8_t bcast_audio_out;		// last board.bcast audio / volume sent, -1 = not yet

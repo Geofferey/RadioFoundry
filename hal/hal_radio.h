@@ -60,6 +60,12 @@ typedef struct {
 	void (*speaker_mute)(bool mute);
 	// The speaker_mute hook serves only an enabled fast FM cut. Off and APRS use audio(false), keeping their normal path
 	bool speaker_mute_fast_only;
+	// Optional: select a board's dedicated speaker route for every enabled Fast squelch mode, including between
+	// receptions. Off selects the board's normal FM route
+	void (*speaker_fast_route)(bool on);
+	// With speaker_mute: begin each enabled fast FM reception on the quiet path for this many milliseconds. The board
+	// can power a cold amplifier there before the core opens the live receiver source. 0 opens at once
+	uint8_t speaker_open_lead_ms;
 	// Optional: receive audio from a signal is open: FM squelch open or monitor, or a DMR, P25 or NXDN call playing
 	// (the green LED's state). Local beeps don't set it. For a board whose own noise reaches the audio only with a
 	// carrier present, such as backlight PWM through the synthesizer

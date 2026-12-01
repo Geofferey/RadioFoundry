@@ -1747,6 +1747,8 @@ static uint16_t n_inbox;
 static bool soft_volume;
 // The broadcast receiver (Settings > Talk & listen > FM broadcast step) only with the "bcast" token, the same way
 static bool bcast_rx;
+// A board that prepares its speaker on a quiet source before opening FM audio
+static bool sql_open_lead;
 // P25 on this radio (UI_FEAT_P25: the VFO's mode tile offers it) only with the "p25" token; NXDN with "nxdn"
 static bool p25_radio;
 static bool nxdn_radio;
@@ -1772,6 +1774,7 @@ static bool vol_held;		// ui_svc_volume_hold: the radio ignores the volume knob
 uint32_t ui_svc_features(void)
 {
 	return 0xFFFFFFFFu & ~(soft_volume ? 0 : UI_FEAT_VOLUME) & ~(bcast_rx ? 0 : UI_FEAT_BCAST) &
+	       ~(sql_open_lead ? 0 : UI_FEAT_SQL_OPEN_LEAD) &
 	       ~(ref_trim ? 0 : UI_FEAT_REF_TRIM) &
 	       ~(knob_radio ? 0 : UI_FEAT_VOLUME_KNOB) & ~(p25_radio ? 0 : UI_FEAT_P25) &
 	       ~(nxdn_radio ? 0 : UI_FEAT_NXDN);
@@ -2737,6 +2740,7 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	view.volume = -1;	// no level passed on yet (power-up)
 	view.volume_src = RVOL_KNOB;
 	bcast_rx = false;
+	sql_open_lead = false;
 	p25_radio = false;
 	nxdn_radio = false;
 #if CONFIG_NXDN
@@ -2760,6 +2764,8 @@ void sim_reset(const sim_geom_t *g, sim_map_t map)
 	hwopt_val[0] = HWOPT_NONE;
 	hwopt_val[1] = 0;
 	ui_svc_setting_set(UI_SET_VOLUME, RADIO_VOLUME_DEFAULT);
+	ui_svc_setting_set(UI_SET_SQL_OPEN_LEAD, 0);
+	ui_svc_setting_set(UI_SET_SQL_QUIET_HOLD, 500);
 	ui_svc_setting_set(UI_SET_HINTS, 1);
 	ui_svc_setting_set(UI_SET_LARGE_TEXT, 0);
 	ui_svc_setting_set(UI_SET_BRIGHTNESS, 100);
@@ -3867,6 +3873,10 @@ static bool run_token(char *t, char *err, size_t len)
 	}
 	if (strcmp(t, "bcast") == 0) {		// this radio has a broadcast FM receiver
 		bcast_rx = true;
+		return true;
+	}
+	if (strcmp(t, "sqllead") == 0) {	// this radio prepares a quiet speaker path before opening FM audio
+		sql_open_lead = true;
 		return true;
 	}
 	if (strcmp(t, "p25") == 0) {		// this radio runs P25

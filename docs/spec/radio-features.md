@@ -312,9 +312,17 @@ Settings > Talk & listen > Fast squelch controls `radio_sm_sql_fast()`. The sele
 | Aggressive | Carrier mode plus a raw RX tone loss or noise at least `RADIO_SQL_AGGRESSIVE_CLOSE_DB` (10 dB) over the close line. This can cut valid audio when a tone decoder drops out or speech raises the noise reading |
 
 The fast step changes only the speaker mute. The squelch state, tone debounce, voice-peak hold and LEDs remain on the
-poll cadence. The poll clears the fast mute before it decides. When an enabled mode closes an ordinary FM reception,
+poll cadence. The `speaker_fast_route` hook selects a board's Fast speaker path while an enabled mode is selected, so
+the path stays prepared between receptions. A board with `speaker_open_lead_ms` begins every enabled Fast squelch
+reception on its quiet source, powers the amplifier there,
+and opens its live receiver audio after the **Fast open lead** setting. The setting has
+2 ms resolution, ranges from 0 to 20 ms, and resets to the board's default at boot. Zero opens directly. Off bypasses
+the lead. **Fast quiet hold** controls how long the existing amplifier hold remains on that quiet source after the
+last key, PTT, reception or beep. It has 100 ms resolution, ranges from 0 to 5000 ms, resets to the board's default at
+boot, and releases the hold at zero. The opening preparation does not depend on that hold surviving from a previous
+reception. When an enabled mode closes an ordinary FM reception,
 the close arms that mute again before the output pass closes receive audio and then the receive LED. This gives a
-board one quiet-source transition for a fast cut and the following close. Off does not arm the close mute. Changing
+board one quiet cut for the following close. Off does not arm the close mute. Changing
 the mode clears a mute already in force. When both steps are due on one task pass, the poll runs first. Fast squelch
 runs only for an ordinary FM reception with a nonzero squelch level. Monitor, AM, broadcast, parked channels, hotspot,
 the air bench and APRS jobs keep their own receive timing. The 2 ms task deadline is armed only while that squelch is
@@ -486,7 +494,8 @@ FM channel), the voice stream takes the running stream over; its first block set
 stream wants, so a route the beep had on doesn't stay on (and keep the amplifier on) after the beep. A board
 with `speaker_hang_ms` keeps an amplifier whose power edge is audible powered and
 silent (`speaker_warm`) from any key, PTT, reception or beep until that many milliseconds after the last one, so a key click
-or the DMR talk permit tone plays at once: while it is warm, beeps take the one-block lead-in. If that stream delivers no
+or the DMR talk permit tone plays at once: while it is warm, beeps take the one-block lead-in. A radio with a quiet Fast
+squelch path can adjust that duration until reboot with **Fast quiet hold**. If that stream delivers no
 block for 200 ms (8 radio polls), its clock has stopped: the beep stops the stream, gives the speaker route back and
 drops the pattern, so a codec that goes quiet can't leave the analog receive audio muted. A start that fails (no codec
 clock) is stopped the same way, in case a block already ran. Counters in the view:

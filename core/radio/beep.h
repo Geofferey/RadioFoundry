@@ -81,6 +81,8 @@ void beep_gen_start(beep_gen_t *g, const beep_seg_t *s, uint8_t n, int32_t amp_q
 bool beep_gen_block(beep_gen_t *g, int16_t *pcm, unsigned count);
 
 void beep_init(const hal_audio_t *audio);
+// Set the amplifier's quiet hold after the last key, PTT, reception or beep
+void beep_set_speaker_hang_ms(uint32_t ms);
 // Start a pattern at level 1..100 (0 or BEEP_NONE: nothing). shared: the DMR voice stream is running and mixes the
 // beep in; otherwise the beep starts its own stream. Replaces a pattern still playing
 void beep_play(beep_t b, uint8_t level, bool shared);
@@ -93,7 +95,7 @@ void beep_play_custom(const beep_seg_t *segs, uint8_t n, uint8_t level, bool sha
 void beep_service(bool shared, uint32_t now_ms);
 #define BEEP_SERVICE_NOW	1	// beep_service takes now_ms (the beep reel builds older beep.h files too)
 // The user or the radio did something a sound may follow (a key, PTT, a reception, a beep): on a board with
-// speaker_hang_ms, power the amplifier now and hold it for that long
+// a configured speaker hang, power the amplifier now and refresh the hold
 void beep_warm(uint32_t now_ms);
 // The amplifier is held powered (beep_warm)
 bool beep_warm_on(void);

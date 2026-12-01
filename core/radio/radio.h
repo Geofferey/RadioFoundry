@@ -136,7 +136,14 @@ typedef struct {
 	// Broadcast FM (CONFIG_BCAST_FM)
 	uint8_t bcast_step;	// the VFO's automatic step there: RADIO_BCAST_STEP_200_ODD or RADIO_BCAST_STEP_100
 	uint8_t sql_fast;	// radio_sql_fast_t: the between-poll FM speaker cut
+	uint8_t sql_open_lead_ms;	// quiet speaker-path lead at the start of an enabled fast FM reception
+	uint16_t sql_quiet_hold_ms;	// quiet amplifier hold after the last activity
 } radio_settings_t;
+
+#define RADIO_SQL_FAST_MS		2u
+#define RADIO_SQL_OPEN_LEAD_MAX_MS	20u
+#define RADIO_SQL_QUIET_HOLD_MAX_MS	5000u
+#define RADIO_SQL_QUIET_HOLD_STEP_MS	100u
 
 // radio_settings_t.bcast_step: 200 kHz between the odd tenths (88.1, 88.3 MHz: the broadcast channels of the
 // Americas), or every 100 kHz. Either way a frequency typed in may be any 100 kHz point

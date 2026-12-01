@@ -212,6 +212,10 @@ void radio_settings_default(radio_settings_t *s)
 	s->sfr_rx = 0;			// DMR_SFR_RX_REPEATER
 	s->sfr_cwid = 0;		// transmits: off until the user turns it on
 	s->sql_fast = RADIO_SQL_FAST_CARRIER;
+	s->sql_open_lead_ms = board.radio != NULL ? board.radio->speaker_open_lead_ms : 0;
+	uint32_t quiet_hold = board.audio != NULL ? board.audio->speaker_hang_ms : 0;
+	s->sql_quiet_hold_ms =
+		(uint16_t)(quiet_hold > RADIO_SQL_QUIET_HOLD_MAX_MS ? RADIO_SQL_QUIET_HOLD_MAX_MS : quiet_hold);
 }
 
 static void activity(radio_sm_t *sm, uint32_t now_ms)
@@ -800,6 +804,10 @@ static void outputs(radio_sm_t *sm)
 	// Cut between polls (radio_sm_sql_fast): the speaker goes quiet, the receive path stays up. With speaker_mute
 	// that is the board's gentlest cut, which on some boards is the amplifier alone: no gate and no source switch to
 	// click, 20 ms before the squelch itself closes
+	if (sm->speaker_open_lead && !open) {
+		sm->speaker_open_lead = false;
+		sm->sql_mute = false;
+	}
 	bool quiet = sm->sql_mute && (spk || sm->audio_out > 0);
 #if CONFIG_APRS_RX
 	// APRS > Mute APRS audio: on the APRS frequency the speaker stays silent, the LED and the decoder go on. Monitor
@@ -811,6 +819,13 @@ static void outputs(radio_sm_t *sm)
 #endif
 	// A fast cut or a prepared reception close goes quiet before audio() closes the path and before the receive LED.
 	// Off never prepares that close, so it keeps the board's normal output sequence.
+	bool fast_speaker = fm && sm->set.sql_fast != RADIO_SQL_FAST_OFF;
+	bool fast_speaker_change = board.radio->speaker_fast_route != NULL &&
+				   sm->speaker_fast_out != (int8_t)fast_speaker;
+	if (fast_speaker_change && fast_speaker) {
+		sm->speaker_fast_out = 1;
+		board.radio->speaker_fast_route(true);
+	}
 	bool use_speaker_mute = board.radio->speaker_mute != NULL &&
 				!(board.radio->speaker_mute_fast_only &&
 				  (on_aprs || sm->set.sql_fast == RADIO_SQL_FAST_OFF));
@@ -832,6 +847,10 @@ static void outputs(radio_sm_t *sm)
 	if (release_speaker_mute) {
 		sm->speaker_mute_out = 0;
 		board.radio->speaker_mute(false);	// a fallback close happens before the amplifier mute is released
+	}
+	if (fast_speaker_change && !fast_speaker) {
+		sm->speaker_fast_out = 0;
+		board.radio->speaker_fast_route(false);
 	}
 	if (rx_open_change && !green) {
 		sm->rx_open_out = 0;
@@ -7986,6 +8005,12 @@ static void clamp_settings(radio_settings_t *s)
 	if (s->sql_fast >= RADIO_SQL_FAST_COUNT) {
 		s->sql_fast = RADIO_SQL_FAST_CARRIER;
 	}
+	if (s->sql_open_lead_ms > RADIO_SQL_OPEN_LEAD_MAX_MS) {
+		s->sql_open_lead_ms = RADIO_SQL_OPEN_LEAD_MAX_MS;
+	}
+	if (s->sql_quiet_hold_ms > RADIO_SQL_QUIET_HOLD_MAX_MS) {
+		s->sql_quiet_hold_ms = RADIO_SQL_QUIET_HOLD_MAX_MS;
+	}
 	if (s->roam_rssi_dbm < -125) {
 		s->roam_rssi_dbm = -125;
 	} else if (s->roam_rssi_dbm > -60) {
@@ -8145,6 +8170,7 @@ static void radio_to_settings(const radio_settings_t *s, uint32_t now_ms)
 static void use_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now_ms)
 {
 	bool sql_fast_changed = s->sql_fast != sm->set.sql_fast;
+	bool sql_lead_changed = s->sql_open_lead_ms != sm->set.sql_open_lead_ms;
 #if CONFIG_DMR
 	bool inhibit_changed = s->tx_inhibit != sm->set.tx_inhibit;
 	bool reply_changed = s->reply_s != sm->set.reply_s || s->sfr_rx != sm->set.sfr_rx ||
@@ -8156,9 +8182,13 @@ static void use_settings(radio_sm_t *sm, const radio_settings_t *s, uint32_t now
 #endif
 	sm->set = *s;
 	clamp_settings(&sm->set);
+#if CONFIG_BEEP
+	beep_set_speaker_hang_ms(sm->set.sql_quiet_hold_ms);
+#endif
 	sm->view.sql_fast = sm->set.sql_fast;
-	if (sql_fast_changed) {
+	if (sql_fast_changed || sql_lead_changed) {
 		sm->sql_ste_ctcss_off = 0;
+		sm->speaker_open_lead = false;
 		if (sm->sql_mute) {
 			sm->sql_mute = false;
 			outputs(sm);
@@ -8288,6 +8318,8 @@ static void reload(radio_sm_t *sm, uint32_t now_ms)
 	apply_prefs(sm, st);
 	radio_settings_t rs;
 	settings_to_radio(st, &rs);
+	rs.sql_open_lead_ms = sm->set.sql_open_lead_ms;
+	rs.sql_quiet_hold_ms = sm->set.sql_quiet_hold_ms;
 	use_settings(sm, &rs, now_ms);
 	kv_load(sm, now_ms);	// after the settings: the keys hold over the radio's own copies
 #if CONFIG_RX_EXT
@@ -8414,6 +8446,8 @@ static bool detour_return(radio_sm_t *sm, uint8_t why, uint32_t now_ms)
 	apply_prefs(sm, st);
 	radio_settings_t rs;
 	settings_to_radio(st, &rs);
+	rs.sql_open_lead_ms = sm->set.sql_open_lead_ms;
+	rs.sql_quiet_hold_ms = sm->set.sql_quiet_hold_ms;
 	use_settings(sm, &rs, now_ms);
 	kv_load(sm, now_ms);
 #if CONFIG_P25
@@ -8580,6 +8614,7 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
 #endif
 	sm->audio_out = -1;
 	sm->speaker_mute_out = -1;
+	sm->speaker_fast_out = -1;
 	sm->rx_open_out = -1;
 	sm->sql_floor = INT16_MAX;	// not known yet: no voice peak hold before an idle poll measured it
 	sm->green_out = -1;
@@ -8623,6 +8658,7 @@ void radio_sm_init(radio_sm_t *sm, uint32_t now_ms)
 	batt_init(&sm->batt);
 #if CONFIG_BEEP
 	beep_init(pcm_audio());
+	beep_set_speaker_hang_ms(sm->set.sql_quiet_hold_ms);
 #endif
 	step_update(sm);
 	sm->view.source = codeplug_source();
@@ -10173,7 +10209,7 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 
 	// Open on carrier (noise below the level's threshold) and the RX tone, both; the monitor overrides (outputs())
 	follow_tone(sm, st.tone_ok);
-	sm->sql_mute = false;	// a mute between polls lasts until here: outputs() below opens again if it holds
+	sm->sql_mute = sm->speaker_open_lead;
 	uint8_t sq = sm->view.squelch;
 	uint8_t open_below = radio_sm_squelch_open_below(sq);
 	bool listening = bcast_listening(sm);
@@ -10189,6 +10225,14 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 			sm->sql_chip_carrier = false;
 			sm->sql_ste_ctcss_off = 0;
 			sm->sql_rssi = held_rssi(&st, sq, open_below);
+#if CONFIG_BEEP
+			if (sql_fast_eligible(sm) && board.radio->speaker_mute != NULL &&
+			    board.radio->speaker_open_lead_ms != 0 && sm->set.sql_open_lead_ms != 0) {
+				sm->speaker_open_lead = true;
+				sm->speaker_open_ms = now_ms;
+				sm->sql_mute = true;
+			}
+#endif
 			changed(sm);
 		} else {
 			track_floor(sm, &st, now_ms);
@@ -10223,16 +10267,21 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
 	satellite_apply_pending(sm, now_ms);
 #endif
 	outputs(sm);
+#if CONFIG_BEEP
+	if (sm->speaker_open_lead) {
+		beep_warm(now_ms);	// the quiet receive path is up; power the amplifier for the lead
+	}
+#endif
 }
 
 // Between polls, carrier mode cuts on the receiver's carrier indicator falling after it was seen, or when signal
 // strength corroborates the carrier loss. STE mode can cut earlier on the receiver's turn-off-signal detector, or
 // when a configured tone ends while the held carrier remains. Aggressive mode can also cut earlier on any raw tone
-// loss or noise reading. The poll owns the state, holds, tone debounce and LEDs, and clears sql_mute before it
-// decides. This runs only for plain FM reception with a squelch level.
+// loss or noise reading. The poll owns the state, holds, tone debounce and LEDs. This runs only for plain FM
+// reception with a squelch level.
 bool radio_sm_sql_fast_active(const radio_sm_t *sm)
 {
-	if (!sql_fast_eligible(sm) || sm->view.state != RS_RX || sm->sql_mute) {
+	if (!sql_fast_eligible(sm) || sm->view.state != RS_RX || (sm->sql_mute && !sm->speaker_open_lead)) {
 		return false;
 	}
 #if CONFIG_AIR_RAW
@@ -10255,8 +10304,16 @@ bool radio_sm_sql_fast_active(const radio_sm_t *sm)
 
 void radio_sm_sql_fast(radio_sm_t *sm, uint32_t now_ms)
 {
-	(void)now_ms;
 	if (!radio_sm_sql_fast_active(sm)) {
+		return;
+	}
+	if (sm->speaker_open_lead) {
+		if (now_ms - sm->speaker_open_ms < sm->set.sql_open_lead_ms) {
+			return;
+		}
+		sm->speaker_open_lead = false;
+		sm->sql_mute = false;
+		outputs(sm);
 		return;
 	}
 	radio_status_t st = { 0 };
