@@ -75,6 +75,24 @@ uint8_t hrc7000_dac_code(int db)
 	return (uint8_t)(64 - (db > HRC7000_DAC_MAX_DB ? HRC7000_DAC_MAX_DB : db));	// 63..32 = +1..+32 dB
 }
 
+int hrc7000_dac_gain_db(const hrc7000_t *d)
+{
+	return d->dac_gain < 32u ? -(int)d->dac_gain : 64 - (int)d->dac_gain;
+}
+
+uint8_t hrc7000_dac_fade_steps(const hrc7000_t *d)
+{
+	return (uint8_t)(hrc7000_dac_gain_db(d) - HRC7000_DAC_MIN_DB);
+}
+
+void hrc7000_dac_fade(hrc7000_t *d, uint8_t step)
+{
+	// A step is a dB of attenuation from the stored level, so the walk is even whichever half of the register's
+	// scale that level sits in; hrc7000_dac_code holds the bottom at HRC7000_DAC_MIN_DB
+	int db = hrc7000_dac_gain_db(d) - (int)step;
+	hrc7000_codec_wr(d, C7_CODEC_GCR_DACL, (uint8_t)(C7_GCR_DACL_0DB | hrc7000_dac_code(db)));
+}
+
 int hrc7000_volume_db(unsigned step, unsigned def_step, unsigned steps, int top_db)
 {
 	if (step == 0) {

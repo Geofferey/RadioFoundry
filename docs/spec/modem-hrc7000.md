@@ -880,6 +880,7 @@ information bits in the RX RAM.
 | FM transmit | FM_BANDWIDTH and FM_DEV_COEF for the bandwidth; DAC_PD_CTRL bit 1 cleared; WORK_MODE = 0x80; FM_PTT = 1. Board: mic switch to analog, RF chip to TX, PA select, DAC B drive |
 | FM audio on / off in DMR context | AUDIO_CONTROL b6 set and WORK_MODE = 0x80 / b6 cleared and WORK_MODE = 0x6E |
 | Mute mic / line out | codec CR_ADC b7 / CR_DAC b7 = 1 |
+| Fade the line out | GCR_DACL stepped a dB at a time between the stored level and the register's floor (`hrc7000_dac_fade`, `hrc7000_dac_fade_steps`). For a board whose analog receive audio ends on the codec's own output: clearing AUDIO_CONTROL b6 gates a live waveform off wherever it stands, and the step that leaves at the amplifier's input is heard as a pop, while a path walked down to the floor first is not. A DMR call needs none of this, because its stream runs out at the DAC's quiescent level. The caller paces the walk and `dac_gain` is not written, so the level a fade returns to survives a set-up that writes GCR_DACL again |
 
 Standard CTCSS addresses (datasheet table 59; RX uses the same addresses in CTCSS_ADDR b15:8):
 

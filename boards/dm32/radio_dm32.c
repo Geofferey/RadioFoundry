@@ -120,6 +120,7 @@ static bool fm_fast;		// enabled Fast squelch receives FM through the codec with
 static bool amp_warm;		// the amplifier powered after FM reception with its speaker path muted
 static bool amp_warm_requested;	// an amplifier hold waiting for an open FM receive path
 static bool asleep;		// the receiver is powered down between listen windows (rx_sleep)
+static bool dac_faded;		// the codec's line out is at its floor for a muted FM receive path (dac_level)
 static bool aprs_listen;	// APRS takes the HR_C7000's FM audio (aprs_listen_route)
 static bool afsk_tx;		// APRS tones play through the prompt FIFO into the modulator (afsk_tx_route)
 
@@ -135,6 +136,7 @@ static void speaker_source(void);
 static void ring_play(void);
 static void amp(uint8_t who, bool on);
 static void tx_tone_side(bool on);
+static void dac_level(bool low, bool walk);
 
 // ---- FD6818 bus ----
 
@@ -551,6 +553,7 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 	fd6818_set_freq(&fd, synth_hz(mode == RADIO_MODE_DMR && have_rx ? rx_hz : hz));
 	hrc_dac_b_power(true);
 	transmitting = true;
+	dac_level(false, false);	// the sidetone and the talk permit tone play at the normal level (dac_level)
 	if (mode == RADIO_MODE_DMR) {
 		// 8.5 "Enter DMR TX": the PA select and drive wait for each burst's sequence. Between bursts the radio
 		// receives: the FD6818 in RX and the LNA on until the RF task switches to the first burst (burst_on). In TX
@@ -776,17 +779,51 @@ static void speaker_fast_route(bool on)
 	speaker_source();
 }
 
+// The codec's line-out gain is the level everything the codec plays reaches the speaker at: FM receive routed through
+// the HR_C7000 (fm_fast), DMR voice and beeps alike. A digital call ends without a pop because its stream runs out at
+// the DAC's own quiescent level, while clearing the FM playback bit gates a live waveform off wherever it stands, and
+// that step is what the speaker makes of it. So the level walks down first and the bit clears on a quiet path, which
+// is the one mute this radio can apply without moving anything (hardware-dm32.md 9).
+//
+// walk paces the steps; without it the level is set in one write, for a path with nothing on it to step. Only the FM
+// path may be taken down: a beep or DMR voice owns the same gain and must not be ducked, and each of them puts the
+// level back before it plays. A fade is held only while a muted reception is open, so nothing else finds the floor
+#define DM32_DAC_FADE_STEP_US	30u	// this radio's level is 0 dB, so 31 steps: about 0.9 ms either way
+static void dac_level(bool low, bool walk)
+{
+	if (low == dac_faded) {
+		return;
+	}
+	if (low && (pcm_on || !fm_fast || mode != RADIO_MODE_FM || transmitting)) {
+		return;
+	}
+	uint8_t last = hrc7000_dac_fade_steps(&modem);
+	if (walk) {
+		for (uint8_t i = 1; i < last; i++) {
+			hrc7000_dac_fade(&modem, low ? i : (uint8_t)(last - i));
+			hal_delay_us(DM32_DAC_FADE_STEP_US);
+		}
+	}
+	hrc7000_dac_fade(&modem, low ? last : 0u);
+	dac_faded = low;
+}
+
 // Fast FM cuts codec playback without moving the speaker source or amplifier
 static void speaker_mute(bool mute)
 {
 	spk_muted = mute;
-	if (rx_audio) {
-		if (mode == RADIO_MODE_FM && !transmitting) {
-			speaker_source();
-		} else {
-			amp(AMP_RADIO, !mute);
-		}
+	if (!rx_audio) {
+		return;
 	}
+	if (mode == RADIO_MODE_FM && !transmitting) {
+		dac_level(true, mute);	// down under live audio on a cut; already silent before an open
+		speaker_source();
+		if (!mute) {
+			dac_level(false, true);	// playback is back on at the floor: fade up into it
+		}
+		return;
+	}
+	amp(AMP_RADIO, !mute);
 }
 
 static void amp(uint8_t who, bool on)
@@ -832,6 +869,9 @@ uint8_t dm32_amp_users(void)
 
 static void audio(bool on)
 {
+	// The level comes down first, while audio is still on the path: the gate, the amplifier and the source switch
+	// below then all move on a quiet one (dac_level)
+	dac_level(true, on ? false : true);
 	rx_audio = on;
 	// Closed during a transmission too: a speaker closed while transmitting would leave 0x28 open through the receive
 	// that follows, until the squelch opens and closes again
@@ -848,6 +888,12 @@ static void audio(bool on)
 	}
 	if (on) {
 		amp(AMP_RADIO, true);
+	}
+	// A close is the last thing to hold a fade: with the path gated off there is nothing left to step, and the level
+	// is back for the beep or call that comes next. An open that is still muted keeps the floor, which is what makes
+	// the Fast open lead silent; one that is not fades up into the playback the source switch just turned on
+	if (!on || !spk_muted) {
+		dac_level(false, on);
 	}
 }
 
@@ -870,6 +916,7 @@ void dm32_speaker_pcm(bool on)
 	if (on != pcm_on) {
 		pcm_on = on;
 		hrc7000_audio_bits(&modem, 0, on ? C7_AUDIO_FM_PLAY : 0);
+		dac_level(false, false);	// this stream plays at its own level; FM playback has gone, so nothing steps
 		ring_play();
 		// Off: the amplifier first, so the FD6818's squelched noise doesn't come through as the source switches back
 		if (!on) {

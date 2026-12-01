@@ -1096,6 +1096,51 @@ static void test_dac_gain(void)
 	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == (0x80u | 52u));
 }
 
+// The line out's fade (hrc7000_dac_fade): a step is a dB of attenuation from the stored level whichever half of the
+// register's scale that level sits in, the last step reaches the floor from any stored level, and dac_gain is
+// untouched so the level the fade returns to survives a set-up that writes GCR_DACL again
+static void test_dac_fade(void)
+{
+	setup();
+	CHECK(hrc7000_dac_gain_db(&dev) == 0 && hrc7000_dac_fade_steps(&dev) == 31u);
+	hrc7000_dac_fade(&dev, 0);
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == 0x80u);
+	hrc7000_dac_fade(&dev, 1);
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == 0x81u);		// -1 dB
+	hrc7000_dac_fade(&dev, 31);
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == (0x80u | 31u));	// the floor
+	hrc7000_dac_fade(&dev, 40);					// past it: clamped, not wrapped
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == (0x80u | 31u));
+	CHECK(dev.dac_gain == 0);					// the fade never writes the stored level
+
+	// A board with gain of its own: +12 dB is code 52, and its walk is longer by those 12 dB so it reaches the same
+	// floor. The way down crosses 0 dB without a jump in the code
+	hrc7000_set_dac_gain(&dev, hrc7000_dac_code(12));
+	CHECK(hrc7000_dac_gain_db(&dev) == 12 && hrc7000_dac_fade_steps(&dev) == 43u);
+	hrc7000_dac_fade(&dev, 1);
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == (0x80u | 53u));	// +11 dB
+	hrc7000_dac_fade(&dev, 12);
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == 0x80u);		// 0 dB on the way down
+	hrc7000_dac_fade(&dev, 13);
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == 0x81u);		// and past it
+	hrc7000_dac_fade(&dev, hrc7000_dac_fade_steps(&dev));
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == (0x80u | 31u));	// the floor again
+	hrc7000_dac_fade(&dev, 0);
+	CHECK(buf[C7_CODEC + C7_CODEC_GCR_DACL] == (0x80u | 52u) && dev.dac_gain == 52);	// back to the stored level
+
+	// Every step down is a dB quieter than the one before, from either half of the scale
+	for (unsigned g = 0; g < 2u; g++) {
+		hrc7000_set_dac_gain(&dev, hrc7000_dac_code(g == 0 ? 0 : 20));
+		for (uint8_t s = 1; s <= hrc7000_dac_fade_steps(&dev); s++) {
+			CHECK(hrc7000_dac_gain_db(&dev) - (int)s >= HRC7000_DAC_MIN_DB);
+			hrc7000_dac_fade(&dev, s);
+			uint8_t code = (uint8_t)(buf[C7_CODEC + C7_CODEC_GCR_DACL] & 0x3Fu);
+			CHECK(code == hrc7000_dac_code(hrc7000_dac_gain_db(&dev) - (int)s));
+		}
+		CHECK((buf[C7_CODEC + C7_CODEC_GCR_DACL] & 0x3Fu) == 31u);	// the walk ended at the floor
+	}
+}
+
 // Codec mixer route for CPU-made FM TX audio: the last mixer write on is MIX_2 mix_rec (MIX_3 went first), the mic
 // mute bit is left alone (the mix zeroes the ADC's input instead), and off leaves the mixer disabled
 static void test_codec_dac_to_tx(void)
@@ -2059,6 +2104,7 @@ int main(void)
 	test_fm_rx_keeps_pcm();
 	test_mic_gain();
 	test_dac_gain();
+	test_dac_fade();
 	test_codec_dac_to_tx();
 	test_audio_lock();
 	test_fm_tx_limit();

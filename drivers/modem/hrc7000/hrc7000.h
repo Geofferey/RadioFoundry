@@ -235,6 +235,16 @@ void hrc7000_set_dac_gain(hrc7000_t *d, uint8_t code);
 #define HRC7000_DAC_MIN_DB	(-31)
 #define HRC7000_DAC_MAX_DB	32
 uint8_t hrc7000_dac_code(int db);
+// The gain dac_gain stands for, in dB: the inverse of hrc7000_dac_code
+int hrc7000_dac_gain_db(const hrc7000_t *d);
+// One point on a fade of the line out, for a board whose analog receive audio ends on the codec's own output: step 0
+// is the level set_dac_gain left, each further step a dB quieter, and hrc7000_dac_fade_steps the register's floor.
+// The caller walks between them at its own pace. A path gated off while a waveform is still on it leaves a step at
+// the amplifier's input, which a listener hears as a pop; a path taken down to the floor first does not. dac_gain is
+// not written, so a fade returns to the level the mode's set-up left and a mode change between the two is kept
+void hrc7000_dac_fade(hrc7000_t *d, uint8_t step);
+// The step that reaches the floor from the level dac_gain holds, so a board with gain of its own still fades to it
+uint8_t hrc7000_dac_fade_steps(const hrc7000_t *d);
 // A soft volume on the line out (radios without a knob, whose DMR voice and beeps play through the codec DAC): volume
 // step 1..steps as dB, 0 dB at def_step (the level before the volume reached the DAC), 3 dB a step below it and top_db
 // spread over the steps above. Step 0 gives the least gain; the board mutes it elsewhere
