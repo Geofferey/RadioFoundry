@@ -493,8 +493,8 @@ static void test_hc_strip_white(void)
 	CHECK(ui_col.strip_bg == RGB565(216, 216, 216));
 }
 
-// Night: every color red only, whatever the highlight color or strip; the highlight is its brightest red with black
-// text; what must be read sits brightest on black or black on brightest; the darkest red is never text
+// Each Night palette uses one color only, whatever the highlight color or strip. What must be read sits brightest on
+// black or black on brightest; the darkest shade is never text
 static void test_night_palette(void)
 {
 	hal_display_t d = disp;
@@ -502,25 +502,29 @@ static void test_night_palette(void)
 	d.inset_top = d.inset_bottom = d.inset_left = d.inset_right = 0;
 	CHECK(gfx_init(&d));
 	ui_layout_init();
-	for (uint8_t a = 0; a < UI_ACCENT_COUNT; a++) {
-		for (int strip = 0; strip < 2; strip++) {
-			ui_accent_set(a);
-			ui_strip_set(strip != 0);
-			ui_theme_set(UI_THEME_NIGHT);
-			const color_t *c = (const color_t *)&ui_col;
-			bool red = true;
-			for (size_t i = 0; i < sizeof ui_col / sizeof(color_t); i++)
-				red = red && (c[i] & 0x07FFu) == 0;
-			CHECK(red);
-			CHECK(ui_col.focus == RGB565(255, 0, 0) && ui_col.strip_bg == ui_col.focus);
-			CHECK(ui_col.focus_fg == 0 && ui_col.strip_warn == 0 && ui_col.chnum == ui_col.fg);
+	for (uint8_t theme = UI_THEME_NIGHT; theme <= UI_THEME_NIGHT_GREEN; theme++) {
+		color_t bright = theme == UI_THEME_NIGHT_GREEN ? RGB565(0, 255, 0) : RGB565(255, 0, 0);
+		color_t other_mask = theme == UI_THEME_NIGHT_GREEN ? 0xF81Fu : 0x07FFu;
+		for (uint8_t a = 0; a < UI_ACCENT_COUNT; a++) {
+			for (int strip = 0; strip < 2; strip++) {
+				ui_accent_set(a);
+				ui_strip_set(strip != 0);
+				ui_theme_set(theme);
+				const color_t *c = (const color_t *)&ui_col;
+				bool one_color = true;
+				for (size_t i = 0; i < sizeof ui_col / sizeof(color_t); i++)
+					one_color = one_color && (c[i] & other_mask) == 0;
+				CHECK(one_color);
+				CHECK(ui_col.focus == bright && ui_col.strip_bg == ui_col.focus);
+				CHECK(ui_col.focus_fg == 0 && ui_col.strip_warn == 0 && ui_col.chnum == ui_col.fg);
+			}
 		}
+		CHECK(ui_theme_get() == theme);
+		CHECK(ui_col.bg == 0 && ui_col.fg == bright && ui_col.tx == ui_col.fg && ui_col.pill_fg == 0);
+		CHECK(ui_col.idle_fg == ui_col.fg && ui_col.idle != ui_col.fg && ui_col.rx != ui_col.tx);
+		CHECK(ui_col.line != ui_col.idle && ui_col.hint_bg == ui_col.idle);
 	}
-	CHECK(ui_theme_get() == UI_THEME_NIGHT);
-	CHECK(ui_col.bg == 0 && ui_col.fg == RGB565(255, 0, 0) && ui_col.tx == ui_col.fg && ui_col.pill_fg == 0);
-	CHECK(ui_col.idle_fg == ui_col.fg && ui_col.idle != ui_col.fg && ui_col.rx != ui_col.tx);
-	CHECK(ui_col.line != ui_col.idle && ui_col.hint_bg == ui_col.idle);	// the darkest: backgrounds only
-	// The idle pill's word in the bright red on its dark one (TX's black word would vanish there)
+	// The idle pill's word in the bright shade on its dark one (TX's black word would vanish there)
 	radio_view_t v;
 	ui_state_t st;
 	memset(&st, 0, sizeof st);

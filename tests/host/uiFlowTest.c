@@ -1349,9 +1349,10 @@ static const flow_t flows_k[] = {
 	{ "S theme light (color screens)", "", "ok 7 2 down down down ok", "set7=1", 7, false },
 	{ "S highlight color red (the first after Default)", "", "ok 7 2 down down down down ok", "set61=1", 8, false },
 	{ "S filled status bar off (on by default)", "", "ok 7 2 down down down down down ok", "set62=0", 9, false },
-	{ "S theme night, the last", "", "ok 7 2 down down down ok ok ok", "set7=3", 9, false },
-	// Night shows red only: its highlight is its own red, so the row is dimmed and says why
-	{ "S night: the highlight color is red only", "theme:night ok 7 2 down down down down", "ok",
+	{ "S theme night red", "", "ok 7 2 down down down ok ok ok", "set7=3", 9, false },
+	{ "S theme night green, the last", "", "ok 7 2 down down down ok ok ok ok", "set7=4", 10, false },
+	// Night uses its own color, so the highlight row is dimmed and says why
+	{ "S night: the highlight color is fixed", "theme:night_green ok 7 2 down down down down", "ok",
 	  "toast=Night_theme set61=0", 1, false },
 #else
 	// Built without CONFIG_UI_COLOR: Display has no color rows; the fourth row is Large text
@@ -2241,10 +2242,13 @@ static void title_row_checks(void)
 }
 
 #if CONFIG_UI_COLOR
-// The night theme lets nothing but red reach the eye: every pixel of these screens, on every color display class and
-// whatever the highlight color, has no green or blue (GPS systems and the emergency screen included)
+// Each night theme keeps every pixel in its one color on every color display class, whatever the highlight color
+// (GPS systems and the emergency screen included)
 static void night_checks(void)
 {
+	static const struct { const char *name, *color; color_t other_mask; } themes[] = {
+		{ "night", "red", 0x07FFu }, { "night_green", "green", 0xF81Fu },
+	};
 	static const char *const scripts[] = {
 		"", "strip:off", "rx:9991234,91,g,Q1ABC_Joe", "pttdown", "quick", "long:quick 5", "ok 5", "ok 7 2",
 		"ok 6 2 2", "ok 6 2 3", "emergency:9991234", "msg:9991234,Meet_at_the_north_lot", "ok 7 2 down down down down ok",
@@ -2253,11 +2257,12 @@ static void night_checks(void)
 	for (int g = 0; g < sim_geom_count; g++) {
 		if (sim_geoms[g].bpp == 1)
 			continue;
+		for (size_t t = 0; t < sizeof themes / sizeof themes[0]; t++)
 		for (size_t i = 0; i < sizeof scripts / sizeof scripts[0]; i++) {
 			sim_reset(&sim_geoms[g], SIM_MAP_K);
-			snprintf(buf, sizeof buf, "color:teal theme:night %s", scripts[i]);
+			snprintf(buf, sizeof buf, "color:teal theme:%s %s", themes[t].name, scripts[i]);
 			if (!sim_run(buf, err, sizeof err)) {
-				printf("FAIL night [%s] \"%s\": %s\n", sim_geoms[g].name, scripts[i], err);
+				printf("FAIL %s [%s] \"%s\": %s\n", themes[t].name, sim_geoms[g].name, scripts[i], err);
 				fails++;
 				continue;
 			}
@@ -2266,14 +2271,15 @@ static void night_checks(void)
 				for (int x = 0; x < gfx_width(); x++) {
 					color_t c = gfx_get_pixel(x, y);
 					lit += c != 0;
-					if ((c & 0x07FFu) != 0 && bad++ == 0) {
+					if ((c & themes[t].other_mask) != 0 && bad++ == 0) {
 						bx = x;
 						by = y;
 					}
 				}
 			if (bad > 0 || lit == 0) {
-				printf("FAIL night [%s] \"%s\": %d pixels not red (first %d,%d: %04x), %d lit\n", sim_geoms[g].name,
-				       scripts[i], bad, bx, by, bad ? gfx_get_pixel(bx, by) : 0, lit);
+				printf("FAIL %s [%s] \"%s\": %d pixels not %s (first %d,%d: %04x), %d lit\n", themes[t].name,
+				       sim_geoms[g].name, scripts[i], bad, themes[t].color, bx, by,
+				       bad ? gfx_get_pixel(bx, by) : 0, lit);
 				fails++;
 			}
 		}

@@ -320,7 +320,7 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 	case UI_SET_BACKLIGHT_TXRX:
 		return SETTINGS_FIELD(ui_flags2) & SETTINGS_UI2_BACKLIGHT_MASK;
 	case UI_SET_THEME:
-		return settings_theme_of(SETTINGS_FIELD(theme));
+		return settings_theme_fields(SETTINGS_FIELD(theme), SETTINGS_FIELD(theme_variant));
 	case UI_SET_ACCENT:
 		return SETTINGS_FIELD(accent) & SETTINGS_ACCENT_COLOR;
 	case UI_SET_STRIP:
@@ -510,7 +510,11 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 	case UI_SET_AUTO_OFF_MIN:
 		st = settings_begin();
 		if (id == UI_SET_THEME) {
-			st->theme = (uint8_t)((st->theme & ~SETTINGS_SMALL_MASK) | clamp16(value, 0, 3));
+			uint8_t theme = (uint8_t)clamp16(value, 0, SETTINGS_THEME_NIGHT_GREEN);
+			st->theme = (uint8_t)((st->theme & ~SETTINGS_SMALL_MASK) |
+					      (theme == SETTINGS_THEME_NIGHT_GREEN ? SETTINGS_THEME_NIGHT : theme));
+			st->theme_variant = theme == SETTINGS_THEME_NIGHT_GREEN ? SETTINGS_THEME_VARIANT_GREEN :
+				SETTINGS_THEME_VARIANT_DEFAULT;
 		} else if (id == UI_SET_ACCENT) {
 			st->accent = (uint8_t)((st->accent & ~SETTINGS_ACCENT_COLOR) |
 					       clamp16(value, 0, SETTINGS_ACCENT_COLOR));

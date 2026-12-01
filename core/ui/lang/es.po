@@ -3643,6 +3643,11 @@ msgid "Night (red)"
 msgstr "Noche (rojo)"
 
 #: core/ui/ui_menus.c
+msgctxt "SET_VALUE_THEME_NIGHT_GREEN"
+msgid "Night (green)"
+msgstr "Noche (verde)"
+
+#: core/ui/ui_menus.c
 msgctxt "VALUE_DEFAULT"
 msgid "Default"
 msgstr "Predet."
@@ -4403,9 +4408,9 @@ msgid "Colors are for color screens"
 msgstr "Colores solo en pantallas color"
 
 #: core/ui/ui_menus.c
-msgctxt "SET_WHY_NIGHT_RED_ONLY"
-msgid "Night theme: red only"
-msgstr "Tema noche: solo rojo"
+msgctxt "SET_WHY_NIGHT_FIXED_COLOR"
+msgid "Night theme: fixed color"
+msgstr "Tema noche: color fijo"
 
 #: core/ui/ui_menus.c
 msgctxt "WHY_MIC_GAIN_NOT_IN_BUILD"

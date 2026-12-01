@@ -764,6 +764,12 @@ static void test_crash_bits(void)
 	CHECK(!(s.updown_home & 0x80));		// bit 7 stays free
 	s.theme = 0xFF;				// bits 0-1 have no out-of-range value: 3 is the night theme
 	CHECK(settings_theme(&s) == 3);
+	s.theme_variant = SETTINGS_THEME_VARIANT_GREEN;
+	CHECK(settings_theme(&s) == SETTINGS_THEME_NIGHT_GREEN);
+	settings_set_crash_contact(&s, 777);
+	CHECK(settings_theme(&s) == SETTINGS_THEME_NIGHT_GREEN && settings_crash_contact(&s) == 777);
+	s.theme_variant = 0xFF;
+	CHECK(settings_theme(&s) == SETTINGS_THEME_NIGHT);
 }
 
 // The Settings > Sound tones share sound_flags with the knob lock: each keeps its bits, and firmware from before the
@@ -960,7 +966,7 @@ static void test_settings_layout(void)
 		{ offsetof(settings_t, sig_dmr), 400 },
 		{ offsetof(settings_t, sig_fm), 403 },
 		{ offsetof(settings_t, ui_flags2), 406 },
-		{ offsetof(settings_t, reserved11), 407 },
+		{ offsetof(settings_t, theme_variant), 407 },
 		{ offsetof(settings_t, aes_mi_res), 408 },
 		{ offsetof(settings_t, rs_sql_fast), 412 },
 	};

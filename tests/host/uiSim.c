@@ -8,8 +8,9 @@
 //                            in DIR/sheets. A color page is drawn again in each highlight color UI_GALLERY_COLORS
 //                            names (space separated, sim_color_find: "red yellow light_blue"), as
 //                            <screen>__<color>.png right after it, on color displays only (none when it is unset).
-//                            The theme pages are drawn again in the light, high-contrast and night themes too, as
-//                            <screen>__light.png, <screen>__high_contrast.png and <screen>__night.png
+//                            The theme pages are drawn again in the light, high-contrast and Night themes too, as
+//                            <screen>__light.png, <screen>__high_contrast.png, <screen>__night.png and
+//                            <screen>__night_green.png
 //   uiSim --sheets DIR [GEOM] contact sheets only: DIR/<geom>.png, every gallery screen at 2x under its name in one
 //                            palette PNG, at one display class or all of them (a quick layout audit)
 //   uiSim --ellipsis [GEOM]  every text shortened with an ellipsis on the gallery screens and the settings pages

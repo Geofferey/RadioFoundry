@@ -32,15 +32,15 @@ static bool ui_strip_fill;
 // match; also Home's channel number. All are light shades: black on each is at least 7.5:1 after RGB565 rounding.
 // The red is lighter and pinker than TX's (the TX pill also says TX); there is no green, which would hide the RX
 // pill. Default keeps the theme's blue focus; its filled strip is light gray (white in high contrast). Built without CONFIG_UI_COLOR (radios
-// with only a monochrome screen) the theme's own colors stay. Night keeps its brightest red for all of them whatever the
-// highlight color, so nothing but red reaches the eye
+// with only a monochrome screen) the theme's own colors stay. Night keeps its brightest shade for all of them whatever
+// the highlight color, so only the selected night color reaches the eye
 static void accent_apply(void)
 {
 	ui_col.focus_fg = ui_col.fg;
 	ui_col.chnum = ui_col.dim;
 	if (!CONFIG_UI_COLOR)
 		return;
-	if (ui_theme == UI_THEME_NIGHT) {
+	if (ui_theme_is_night(ui_theme)) {
 		ui_col.strip_bg = ui_col.focus = ui_col.chnum = ui_col.fg;
 		ui_col.strip_warn = ui_col.focus_fg = ui_col.bg;
 		return;
@@ -80,13 +80,16 @@ static void accent_apply(void)
 	}
 }
 
-// Night's four reds, brightest first (red only: green and blue are 0, black is the background). Text is only ever the
-// two brightest; the darkest is a background under the brightest (the idle pill, the hint row), never a text color.
-// Pure red on black reaches 5.2:1 at most, so what must be read at a glance is the brightest on black or black on it
+// Night's four shade levels, brightest first. Text uses only the two brightest; the darkest is a background under the
+// brightest (the idle pill, the hint row), never a text color
 #define NIGHT_R4	RGB565(255, 0, 0)
 #define NIGHT_R3	RGB565(176, 0, 0)
 #define NIGHT_R2	RGB565(112, 0, 0)
 #define NIGHT_R1	RGB565(56, 0, 0)
+#define NIGHT_G4	RGB565(0, 255, 0)
+#define NIGHT_G3	RGB565(0, 176, 0)
+#define NIGHT_G2	RGB565(0, 112, 0)
+#define NIGHT_G1	RGB565(0, 56, 0)
 
 void ui_theme_set(uint8_t theme)
 {
@@ -97,17 +100,18 @@ void ui_theme_set(uint8_t theme)
 		return;		// ink on paper whatever the theme
 	ui_col.pill_fg = RGB565(255, 255, 255);
 	ui_col.pill_dark_fg = RGB565(0, 0, 0);
-	if (theme == UI_THEME_NIGHT) {
+	if (ui_theme_is_night(theme)) {
 		// Night: the meanings that were hues become brightness and the word (P5): TX and warnings brightest, RX
-		// and privacy one step down, the idle pill dark with a bright word. The highlight is its brightest red too
+		// and privacy one step down, the idle pill dark with a bright word. The highlight is its brightest shade too
 		// (accent_apply)
+		bool green = theme == UI_THEME_NIGHT_GREEN;
 		ui_col.bg = RGB565(0, 0, 0);
-		ui_col.fg = ui_col.tx = ui_col.warn = NIGHT_R4;
-		ui_col.dim = ui_col.rx = ui_col.priv = NIGHT_R3;
-		ui_col.line = NIGHT_R2;
-		ui_col.idle = ui_col.hint_bg = NIGHT_R1;
-		ui_col.pill_fg = RGB565(0, 0, 0);	// on the brightest red
-		ui_col.idle_fg = NIGHT_R4;
+		ui_col.fg = ui_col.tx = ui_col.warn = green ? NIGHT_G4 : NIGHT_R4;
+		ui_col.dim = ui_col.rx = ui_col.priv = green ? NIGHT_G3 : NIGHT_R3;
+		ui_col.line = green ? NIGHT_G2 : NIGHT_R2;
+		ui_col.idle = ui_col.hint_bg = green ? NIGHT_G1 : NIGHT_R1;
+		ui_col.pill_fg = RGB565(0, 0, 0);	// on the brightest night shade
+		ui_col.idle_fg = ui_col.fg;
 		accent_apply();
 		return;
 	}

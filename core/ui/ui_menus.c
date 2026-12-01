@@ -6609,9 +6609,11 @@ static const int16_t v_bltxrx[] = { TXRX_BACKLIGHT_TXRX, TXRX_BACKLIGHT_NONE, TX
 static const tr_id_t n_bltxrx[] = { TRN(VALUE_ON, "On"), TRN(VALUE_OFF, "Off"), TRX(CHAN_LABEL_TX, "TX"),
 	TRX(CHAN_LABEL_RX, "RX") };
 #if CONFIG_UI_COLOR
-static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT };
+static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
+	UI_THEME_NIGHT_GREEN };
 static const tr_id_t n_theme[] = { TRN(SET_VALUE_THEME_DARK, "Dark"), TRN(SET_VALUE_THEME_LIGHT, "Light"),
-	TRN(SET_VALUE_THEME_HIGH_CONTRAST, "High contrast"), TRN(SET_VALUE_THEME_NIGHT, "Night (red)") };
+	TRN(SET_VALUE_THEME_HIGH_CONTRAST, "High contrast"), TRN(SET_VALUE_THEME_NIGHT, "Night (red)"),
+	TRN(SET_VALUE_THEME_NIGHT_GREEN, "Night (green)") };
 static const int16_t v_accent[] = { UI_ACCENT_DEFAULT, UI_ACCENT_RED, UI_ACCENT_ORANGE, UI_ACCENT_YELLOW, UI_ACCENT_TEAL,
 				     UI_ACCENT_BLUE, UI_ACCENT_PURPLE, UI_ACCENT_PINK };
 static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE_ACCENT_RED, "Red"),
@@ -7539,9 +7541,9 @@ static const char *set_why_not(const set_item_t *s)
 	case UI_SET_STRIP:
 		if (board.display != NULL && board.display->bpp == 1)
 			return TR(SET_WHY_COLOR_SCREENS_ONLY, "Colors are for color screens");
-		// Night shows red only: its highlight is always its own red (ui_screens.c accent_apply)
-		return s->id == UI_SET_ACCENT && ui_svc_setting_get(UI_SET_THEME) == UI_THEME_NIGHT ?
-			TR(SET_WHY_NIGHT_RED_ONLY, "Night theme: red only") : NULL;
+		// Night uses its own fixed color (ui_screens.c accent_apply)
+		return s->id == UI_SET_ACCENT && ui_theme_is_night((uint8_t)ui_svc_setting_get(UI_SET_THEME)) ?
+			TR(SET_WHY_NIGHT_FIXED_COLOR, "Night theme: fixed color") : NULL;
 	case UI_SET_MIC_GAIN:
 		if (!mic_gain_available())
 			return TR(WHY_MIC_GAIN_NOT_IN_BUILD, "Mic gain: not in this build");

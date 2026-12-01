@@ -5861,7 +5861,13 @@ static void test_ui_settings(void)
 	CHECK(ui_svc_setting_set(UI_SET_POS_SEND_S, -1) && ui_svc_setting_get(UI_SET_POS_SEND_S) == 0);
 	CHECK(ui_svc_setting_set(UI_SET_GPS, 0) && ui_svc_setting_get(UI_SET_GPS) == 0);
 	CHECK(ui_svc_setting_set(UI_SET_THEME, -3) && ui_svc_setting_get(UI_SET_THEME) == 0);
-	CHECK(ui_svc_setting_set(UI_SET_THEME, 9) && ui_svc_setting_get(UI_SET_THEME) == 3);	// night, the last
+	CHECK(ui_svc_setting_set(UI_SET_THEME, 9) && ui_svc_setting_get(UI_SET_THEME) == UI_THEME_NIGHT_GREEN);
+	settings_read(&sv);
+	CHECK(settings_theme(&sv) == SETTINGS_THEME_NIGHT_GREEN && settings_theme_of(sv.theme) == SETTINGS_THEME_NIGHT &&
+	      sv.theme_variant == SETTINGS_THEME_VARIANT_GREEN);
+	CHECK(ui_svc_setting_set(UI_SET_THEME, UI_THEME_NIGHT) && ui_svc_setting_get(UI_SET_THEME) == UI_THEME_NIGHT);
+	settings_read(&sv);
+	CHECK(sv.theme_variant == SETTINGS_THEME_VARIANT_DEFAULT);
 	CHECK(ui_svc_setting_set(UI_SET_THEME, 0));
 	// Stored values the setters never write (an older or a damaged record) read back as each getter's fallback or
 	// clamp. Each getter reads its own field of the settings in force (SETTINGS_FIELD), so every width is covered:
@@ -5879,6 +5885,7 @@ static void test_ui_settings(void)
 		raw->lang[1] = 's';
 		raw->auto_off_min = 0x1234;
 		raw->theme = 0xFF;
+		raw->theme_variant = 0xFF;
 		raw->updown_home = 3;
 		raw->sound_flags = SETTINGS_KNOB_LOCK;
 		raw->accent = SETTINGS_ACCENT_PLAIN | 5;

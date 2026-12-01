@@ -132,7 +132,7 @@ typedef struct {
 	uint16_t roam_check_s;		// beacon check interval, 0 = off
 	uint8_t roam_zones[SETTINGS_ROAM_ZONE_BYTES];	// bit z % 8 of byte z / 8: zone z is a roaming zone
 	// More of the UI's settings (docs/spec/ui.md 4; appended for uifix)
-	uint8_t theme;			// 0 dark, 1 light, 2 high contrast, 3 night (color displays)
+	uint8_t theme;			// SETTINGS_THEME_* low two bits (color displays)
 	uint8_t ui_flags;		// SETTINGS_UI_* bits
 	uint8_t updown_home;		// what Up / Down change on Home: 0 channel, 1 zone, 2 talk target
 	uint8_t low_batt_pct;		// warn at this battery percent (5-30), 0 = only the board's low voltage
@@ -256,7 +256,7 @@ typedef struct {
 	uint8_t sig_dmr[3];
 	uint8_t sig_fm[3];
 	uint8_t ui_flags2;		// reserved11[0]: SETTINGS_UI2_* bits
-	uint8_t reserved11[1];		// 0
+	uint8_t theme_variant;		// SETTINGS_THEME_VARIANT_* for the base theme in theme
 	// DMR AES: the end of the MI positions reserved for our overs (dmrAesSeq_t, dmr-voice.md 5.1; appended: an older
 	// record reads 0, no position yet). A restart starts here, past every position sent
 	uint32_t aes_mi_res;
@@ -350,9 +350,25 @@ static inline void settings_set_aprs_cp_ssid(settings_t *s, uint8_t ssid_plus_1)
 // talkgroup number first, 1: its name first)
 #define SETTINGS_SMALL_MASK	0x03u
 #define SETTINGS_HOME_LABEL_FIRST	0x80u
+#define SETTINGS_THEME_DARK		0u
+#define SETTINGS_THEME_LIGHT		1u
+#define SETTINGS_THEME_HIGH_CONTRAST	2u
+#define SETTINGS_THEME_NIGHT		3u
+#define SETTINGS_THEME_NIGHT_GREEN	4u
+#define SETTINGS_THEME_VARIANT_DEFAULT	0u
+#define SETTINGS_THEME_VARIANT_GREEN	1u
 // Each reader has an _of form that takes the field's value, for a caller that read just that field (SETTINGS_FIELD)
 static inline uint8_t settings_theme_of(uint8_t theme) { return theme & SETTINGS_SMALL_MASK; }
-static inline uint8_t settings_theme(const settings_t *s) { return settings_theme_of(s->theme); }
+static inline uint8_t settings_theme_fields(uint8_t theme, uint8_t variant)
+{
+	uint8_t base = settings_theme_of(theme);
+	return base == SETTINGS_THEME_NIGHT && variant == SETTINGS_THEME_VARIANT_GREEN ? SETTINGS_THEME_NIGHT_GREEN :
+		base;
+}
+static inline uint8_t settings_theme(const settings_t *s)
+{
+	return settings_theme_fields(s->theme, s->theme_variant);
+}
 static inline uint8_t settings_updown_home_of(uint8_t updown_home)
 {
 	return (updown_home & 3u) <= 2u ? updown_home & 3u : 0;

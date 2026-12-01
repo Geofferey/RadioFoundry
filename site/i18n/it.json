@@ -328,6 +328,7 @@
  "theme.light": "chiaro",
  "theme.high_contrast": "ad alto contrasto",
  "theme.night": "notturno (rosso)",
+ "theme.night_green": "notturno (verde)",
  "color.red": "rossa",
  "color.orange": "arancio",
  "color.yellow": "gialla",
